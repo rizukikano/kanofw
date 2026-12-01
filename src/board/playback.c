@@ -446,7 +446,8 @@ static uint32_t seek_m4a(uint32_t position_ms)
 static bool open_flac(uint32_t *rate)
 {
     int32_t opened = 0;
-    on_core1 = core1_start() && core1_call(CORE1_OPEN, file.size, &source, &opened) && opened > 0;
+    on_core1 = core1_start() && core1_call(CORE1_OPEN, file.size, &source, &opened) && opened > 0 &&
+               core1_control()->sample_rate <= CORE1_MAX_RATE;
     uint64_t total;
     if (on_core1) {
         const volatile Core1Control *info = core1_control();

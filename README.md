@@ -188,7 +188,8 @@ With `kanofw.c1` on the card, the first core loads it at start-up into the end o
 each FLAC song it restarts core 1, which opens the file and decodes one block at a time into the
 playback buffers while the first core keeps drawing the screen. Core 1 cannot reach the card, so it
 asks for file data, 16 KB at a time, through the control block and the first core reads it straight into core 1's
-input buffer. Core 1 runs at 100 MHz, half the first core's speed. If core 1 stops answering for 2 s,
+input buffer. Core 1 runs at 100 MHz, half the first core's speed, which is enough for FLAC up to 48 kHz;
+songs above 48 kHz are decoded on the first core. If core 1 stops answering for 2 s,
 the first core reopens the file and carries on decoding itself. ALAC, AAC, MP3 and WAV stay on the
 first core.
 
