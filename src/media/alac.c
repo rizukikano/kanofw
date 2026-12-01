@@ -222,33 +222,87 @@ static void read_residuals(AlacDecoder *d, int32_t *out, uint32_t count, uint32_
     }
 }
 
-static void adapt(int16_t *coefs, const int32_t *recent, int32_t base, uint32_t order,
-                  uint32_t shift, int32_t error)
+static inline __attribute__((always_inline)) uint32_t adapt_scale(uint32_t magnitude, uint32_t shift)
+{
+    uint32_t scaled = magnitude >> shift;
+    return scaled < ADAPT_CAP ? scaled : ADAPT_CAP;
+}
+
+static inline __attribute__((always_inline)) void adapt(int32_t *coefs, const int32_t *recent,
+                                                        int32_t base, uint32_t order,
+                                                        uint32_t shift, int32_t error)
 {
     int32_t remaining = error;
-    for (uint32_t j = 0; j < order && (error > 0 ? remaining > 0 : remaining < 0); j++) {
-        uint32_t index = order - 1 - j;
-        uint32_t difference = (uint32_t)base - (uint32_t)recent[-(int32_t)index];
-        bool negative = (int32_t)difference < 0;
-        uint32_t magnitude = negative ? 0u - difference : difference;
-        if (difference == 0) {
-            continue;
+    if (error > 0) {
+#pragma GCC unroll 8
+        for (uint32_t j = 0; j < order; j++) {
+            uint32_t index = order - 1 - j;
+            int32_t difference = (int32_t)((uint32_t)base - (uint32_t)recent[-(int32_t)index]);
+            if (difference != 0) {
+                uint32_t magnitude =
+                    difference < 0 ? 0u - (uint32_t)difference : (uint32_t)difference;
+                coefs[index] = (int16_t)(coefs[index] + (difference < 0 ? 1 : -1));
+                remaining -= (int32_t)(adapt_scale(magnitude, shift) * (j + 1));
+                if (remaining <= 0) {
+                    return;
+                }
+            }
         }
-        int step = (error > 0) == negative ? 1 : -1;
-        coefs[index] = (int16_t)(coefs[index] + step);
-        uint32_t scaled = error > 0 ? magnitude >> shift : (magnitude >> shift) + ((magnitude & ((1u << shift) - 1)) != 0);
-        scaled = scaled < ADAPT_CAP ? scaled : ADAPT_CAP;
-        int32_t cut = (int32_t)(scaled * (j + 1));
-        remaining = error > 0 ? remaining - cut : remaining + cut;
+        return;
+    }
+    uint32_t round_up = (1u << shift) - 1;
+#pragma GCC unroll 8
+    for (uint32_t j = 0; j < order; j++) {
+        uint32_t index = order - 1 - j;
+        int32_t difference = (int32_t)((uint32_t)base - (uint32_t)recent[-(int32_t)index]);
+        if (difference != 0) {
+            uint32_t magnitude = difference < 0 ? 0u - (uint32_t)difference : (uint32_t)difference;
+            coefs[index] = (int16_t)(coefs[index] + (difference < 0 ? -1 : 1));
+            remaining += (int32_t)(adapt_scale(magnitude + round_up, shift) * (j + 1));
+            if (remaining >= 0) {
+                return;
+            }
+        }
     }
 }
 
-static void predict_window(int32_t *buffer, uint32_t count, Channel *channel, int bits)
+static inline __attribute__((always_inline)) void predict_run(int32_t *buffer, uint32_t count,
+                                                              int16_t *stored, uint32_t order,
+                                                              uint32_t shift, int bits)
+{
+    int32_t coefs[MAX_ORDER];
+#pragma GCC unroll 8
+    for (uint32_t k = 0; k < order; k++) {
+        coefs[k] = stored[k];
+    }
+    uint32_t rounding = shift != 0 ? 1u << (shift - 1) : 0;
+    for (uint32_t i = order + 1; i < count; i++) {
+        const int32_t *recent = buffer + i - 1;
+        int32_t base = buffer[i - order - 1];
+        uint32_t sum = rounding;
+#pragma GCC unroll 8
+        for (uint32_t k = 0; k < order; k++) {
+            sum += (uint32_t)coefs[k] * ((uint32_t)recent[-(int32_t)k] - (uint32_t)base);
+        }
+        int32_t error = buffer[i];
+        uint32_t predicted = (uint32_t)base + (uint32_t)((int32_t)sum >> shift);
+        buffer[i] = extend(predicted + (uint32_t)error, bits);
+        if (error != 0) {
+            adapt(coefs, recent, base, order, shift, error);
+        }
+    }
+#pragma GCC unroll 8
+    for (uint32_t k = 0; k < order; k++) {
+        stored[k] = (int16_t)coefs[k];
+    }
+}
+
+static void predict_any(int32_t *buffer, uint32_t count, Channel *channel, int bits)
 {
     uint32_t order = channel->order;
     uint32_t shift = channel->shift;
     uint32_t rounding = shift != 0 ? 1u << (shift - 1) : 0;
-    const int16_t *coefs = channel->coefs;
+    int16_t *coefs = channel->coefs;
     for (uint32_t i = order + 1; i < count; i++) {
         const int32_t *recent = buffer + i - 1;
         int32_t base = buffer[i - order - 1];
@@ -259,9 +313,30 @@ static void predict_window(int32_t *buffer, uint32_t count, Channel *channel, in
         int32_t error = buffer[i];
         uint32_t predicted = (uint32_t)base + (uint32_t)((int32_t)sum >> shift);
         buffer[i] = extend(predicted + (uint32_t)error, bits);
-        if (error != 0) {
-            adapt(channel->coefs, recent, base, order, shift, error);
+        int32_t remaining = error;
+        for (uint32_t j = 0; j < order && (error > 0 ? remaining > 0 : remaining < 0); j++) {
+            uint32_t index = order - 1 - j;
+            int32_t difference = (int32_t)((uint32_t)base - (uint32_t)recent[-(int32_t)index]);
+            if (difference == 0) {
+                continue;
+            }
+            uint32_t magnitude = difference < 0 ? 0u - (uint32_t)difference : (uint32_t)difference;
+            coefs[index] = (int16_t)(coefs[index] + ((error > 0) == (difference < 0) ? 1 : -1));
+            uint32_t round_up = error > 0 ? 0 : (1u << shift) - 1;
+            int32_t cut = (int32_t)(adapt_scale(magnitude + round_up, shift) * (j + 1));
+            remaining = error > 0 ? remaining - cut : remaining + cut;
         }
+    }
+}
+
+static void predict_window(int32_t *buffer, uint32_t count, Channel *channel, int bits)
+{
+    if (channel->order == 4) {
+        predict_run(buffer, count, channel->coefs, 4, channel->shift, bits);
+    } else if (channel->order == 8) {
+        predict_run(buffer, count, channel->coefs, 8, channel->shift, bits);
+    } else {
+        predict_any(buffer, count, channel, bits);
     }
 }
 
