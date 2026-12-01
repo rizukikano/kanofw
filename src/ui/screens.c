@@ -586,7 +586,10 @@ static void build_settings(Ui *ui)
     usb_row(ui, y, SETTING_USB, "USB file transfer", "Plug into a computer, then tap");
     y += USB_ROW + 4;
     usb_row(ui, y, SETTING_USB_DAC, "USB DAC", "Play the computer's sound here");
-    y += USB_ROW + 8;
+    y += USB_ROW + 4;
+    wireless_row(ui, y, SETTING_ACCENT, "Accent colour", ui_accent_name(ui->app->accent),
+                 COLOR_ACCENT);
+    y += WIRELESS_ROW + 8;
     y = power_rows(ui, y);
     ui_section(ui, y, "Battery");
     y += SECTION_GAP;

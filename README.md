@@ -116,7 +116,7 @@ OK for the next song, VOL+ / VOL- for volume. The wheel does nothing until the s
 ## Settings screen
 
 The **Settings** tab, fourth in the bottom bar. Brightness: tap the row, turn the wheel (10
-levels, PWM on the backlight pin), tap or double-press OK to finish. Equalizer: a 5-band parametric EQ (low shelf, three peaks, high shelf). On a band, each tap moves to frequency (20 Hz to 20 kHz in third-octave steps), gain (-12 to +12 dB) and Q (0.5 to 4.0); the wheel changes the highlighted value. The volume is lowered by the largest boost plus half of the other boosts so that boosts do not clip. Battery level, voltage and
+levels, PWM on the backlight pin), tap or double-press OK to finish. Equalizer: a 5-band parametric EQ (low shelf, three peaks, high shelf). On a band, each tap moves to frequency (20 Hz to 20 kHz in third-octave steps), gain (-12 to +12 dB) and Q (0.5 to 4.0); the wheel changes the highlighted value. The volume is lowered by the largest boost plus half of the other boosts so that boosts do not clip. Accent colour: tap the row to step through Red, Orange, Green, Teal, Blue, Purple and Pink; it is saved. Battery level, voltage and
 charging state are shown there and as a small gauge in the top-right corner of the main screens.
 The battery percentage comes from the voltage (averaged over 32 readings), so it moves a little
 under load. Below the last row, keep turning the wheel to scroll on to the Battery, Library (songs,

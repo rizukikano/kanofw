@@ -104,6 +104,7 @@ typedef struct App {
     uint8_t auto_off;
     uint8_t sleep_timer;
     uint8_t sleep_minutes;
+    uint8_t accent;
     uint32_t sleep_deadline;
     int8_t unlock_steps;
     bool letter_mode;

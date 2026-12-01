@@ -559,6 +559,10 @@ static void activate(App *app, const Item *item)
             app->sleep_timer = next_choice(app, POWER_SLEEP_TIMER, app->sleep_timer);
             app->sleep_deadline = app->now + power_choice_ms(POWER_SLEEP_TIMER, app->sleep_timer);
             app->sleep_minutes = 0;
+        } else if (item->value == SETTING_ACCENT) {
+            app->accent = (uint8_t)((app->accent + 1) % ACCENT_CHOICES);
+            ui_set_accent(app->accent);
+            app->save_wanted = true;
         } else if (item->value == SETTING_UNPLUG_PAUSE) {
             app->pause_on_unplug = !app->pause_on_unplug;
             app->save_wanted = true;
@@ -863,6 +867,7 @@ void app_init(App *app, uint32_t now_ms)
     app->screen_timeout = SCREEN_TIMEOUT_DEFAULT;
     app->auto_off = AUTO_OFF_DEFAULT;
     app->pause_on_unplug = true;
+    ui_set_accent(0);
     app->eq = eq_defaults();
     app->now = now_ms;
     app->shown_second = UINT32_MAX;
@@ -910,6 +915,7 @@ void app_export(const App *app, SavedImage *image)
     image->repeat = (uint8_t)app->player.queue.repeat;
     image->shuffle = app->player.queue.shuffle ? 1 : 0;
     image->brightness = app->brightness;
+    image->spare = app->accent;
     image->power_marker = POWER_SAVED_MARKER;
     image->screen_timeout = app->screen_timeout;
     image->auto_off = app->auto_off;
@@ -974,6 +980,8 @@ void app_import(App *app, const SavedImage *image)
         app->brightness = image->brightness;
     }
     device_set_brightness(app->brightness);
+    app->accent = image->spare < ACCENT_CHOICES ? image->spare : 0;
+    ui_set_accent(app->accent);
     if (image->power_marker == POWER_SAVED_MARKER &&
         image->screen_timeout < power_choice_count(POWER_SCREEN_TIMEOUT) &&
         image->auto_off < power_choice_count(POWER_AUTO_OFF)) {

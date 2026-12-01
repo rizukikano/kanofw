@@ -15,7 +15,7 @@
 #define COLOR_TEXT 0xFFFFu
 #define COLOR_TEXT_2 RGB565(0xAA, 0xAA, 0xAA)
 #define COLOR_TEXT_3 RGB565(0x71, 0x71, 0x71)
-#define COLOR_ACCENT RGB565(0xFF, 0x00, 0x00)
+#define COLOR_ACCENT ui_accent()
 #define COLOR_TRACK RGB565(0x4D, 0x4D, 0x4D)
 #define COLOR_BLACK 0x0000u
 
@@ -31,7 +31,8 @@ enum {
     UI_MAX_LIST = 512,
     MARGIN = 12,
     FOCUS_MARGIN = 16,
-    TAIL_SCROLL_STEP = 40
+    TAIL_SCROLL_STEP = 40,
+    ACCENT_CHOICES = 7
 };
 
 typedef enum ItemKind {
@@ -71,6 +72,7 @@ typedef enum Setting {
     SETTING_SLEEP_TIMER,
     SETTING_AUTO_OFF,
     SETTING_UNPLUG_PAUSE,
+    SETTING_ACCENT,
     SETTING_BT_DEVICE = 100,
     SETTING_EQ_BAND = 200
 } Setting;
@@ -148,3 +150,6 @@ void chrome_overlays(App *app, Canvas *canvas);
 void chrome_battery(Canvas *canvas);
 void lock_draw(App *app, Canvas *canvas);
 void format_time(char *out, uint32_t seconds);
+uint16_t ui_accent(void);
+void ui_set_accent(int choice);
+const char *ui_accent_name(int choice);

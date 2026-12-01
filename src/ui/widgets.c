@@ -321,3 +321,32 @@ void ui_empty(Ui *ui, int y, const char *title, const char *hint)
     gfx_text_centered(ui->canvas, &FONT_SMALL, SCREEN_W / 2, screen.y + 32, hint, COLOR_TEXT_2,
                       rect.w);
 }
+
+typedef struct Accent {
+    const char *name;
+    uint16_t color;
+} Accent;
+
+static const Accent ACCENTS[ACCENT_CHOICES] = {
+    {"Red", RGB565(0xFF, 0x00, 0x00)},    {"Orange", RGB565(0xE6, 0x4A, 0x19)},
+    {"Green", RGB565(0x2E, 0x9E, 0x4F)},  {"Teal", RGB565(0x00, 0x89, 0x7B)},
+    {"Blue", RGB565(0x29, 0x79, 0xFF)},   {"Purple", RGB565(0x9C, 0x4D, 0xFF)},
+    {"Pink", RGB565(0xE9, 0x1E, 0x63)},
+};
+
+static uint8_t accent_choice;
+
+uint16_t ui_accent(void)
+{
+    return ACCENTS[accent_choice].color;
+}
+
+void ui_set_accent(int choice)
+{
+    accent_choice = (uint8_t)(choice >= 0 && choice < ACCENT_CHOICES ? choice : 0);
+}
+
+const char *ui_accent_name(int choice)
+{
+    return ACCENTS[choice >= 0 && choice < ACCENT_CHOICES ? choice : 0].name;
+}
