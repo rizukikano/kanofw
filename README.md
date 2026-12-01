@@ -99,7 +99,7 @@ Run them with `..\toolchains\.venv\Scripts\python.exe`.
 |---|---|---|
 | Entry vector (`.data`) | `0x03004000` | 8 B |
 | `.bss` | `0x03004008` | up to `0x0304C000` |
-| Code and vectors | `0x03050000` | `0x3E000` max (standalone image only; the stock slot holds `0x29C14`) |
+| Code and vectors | `0x03050000` | `0x38000` max: images whose code ends above `0x03088000` do not boot (V185-V187); standalone image only; the stock slot holds `0x29C14`) |
 | Library names (`.high_ram`) | `0x0308E000` | 64 KB: album, artist and genre names. Song titles live in `kanofw.lib` |
 | Stack top | `0x03004000` | grows down |
 

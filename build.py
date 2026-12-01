@@ -17,8 +17,8 @@ FLAGS = ["-std=c11", "-mcpu=cortex-m3", "-mthumb", "-Wall", "-Wextra", "-Werror"
          "-ffunction-sections", "-fdata-sections", "-fno-unwind-tables",
          "-fno-asynchronous-unwind-tables"]
 FAST_SOURCES = {"board/lcd.c", "board/memory.c", "board/playback.c", "board/sdmmc.c", "fs/fat.c",
-                "media/aac.c", "media/aac_tables.c", "media/alac.c", "media/eq.c", "media/flac.c", "media/jpeg.c", "media/mp3.c", "media/pcm_ring.c",
-                "media/png.c", "media/wav.c", "ui/gfx.c"}
+                "media/alac.c", "media/eq.c", "media/flac.c", "media/mp3.c", "media/pcm_ring.c",
+                "media/wav.c", "ui/gfx.c"}
 LINK_FLAGS = ["-nostdlib", "-Wl,--gc-sections", f"-Wl,-T,{ROOT / 'link.ld'}"]
 
 
