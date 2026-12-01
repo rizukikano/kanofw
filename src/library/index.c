@@ -187,7 +187,7 @@ static bool is_audio_name(const char *name)
 {
     const char *extension = extension_of(name);
     return same_text(extension, ".flac") || same_text(extension, ".mp3") ||
-           same_text(extension, ".wav");
+           same_text(extension, ".wav") || same_text(extension, ".m4a");
 }
 
 static void title_from_name(const char *name, char *out, size_t capacity, int *number)
@@ -285,7 +285,7 @@ static void add_track(Scan *scan, const FatEntry *entry, const char *folder)
         .title = title_offset,
         .number = tags->track != 0 ? tags->track : clamp_byte(number),
         .disc = tags->disc > 7 ? 7 : tags->disc,
-        .format = (uint32_t)tags->format,
+        .format = (uint32_t)tags->format - 1u,
         .contiguous = entry->contiguous,
     };
     if (scan->progress != NULL) {

@@ -290,6 +290,22 @@ class IndexTest(unittest.TestCase):
             self.assertEqual(library["saved"], [1, 0, 0])
             self.assertEqual(library["summary"][0], 8)
 
+    def test_m4a_files_are_indexed_with_their_tags(self):
+        clip = Path(self.directory.name) / "clip.m4a"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                        "sine=frequency=440:duration=3", "-c:a", "alac", "-metadata",
+                        "title=Lossless Song", "-metadata", "artist=Apple Band", "-metadata",
+                        "album=Core Album", "-metadata", "track=4", str(clip)], check=True)
+        image = Path(self.directory.name) / "m4a.img"
+        image.write_bytes(build_image({"Music": {"song.m4a": clip.read_bytes()}}, fat32=True,
+                                      sectors_per_cluster=8))
+        library = self.run_index(image)
+        self.assertEqual(library["summary"][0], 1)
+        album, disc, number, title, seconds, kind = library["tracks"][0][:6]
+        self.assertEqual((album, number, title, seconds, kind),
+                         ("Core Album", "4", "Lossless Song", "3", "4"))
+        self.assertEqual(library["artists"], ["Apple Band"])
+
     def test_exfat_card_gives_the_same_library(self):
         fat32 = self.run_index(self.fat32)
         exfat = self.run_index(self.exfat)

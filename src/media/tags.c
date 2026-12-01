@@ -16,7 +16,26 @@ enum {
     PICTURE_FRONT_COVER = 3,
     MP3_SYNC_SEARCH = 65536,
     MP3_SCAN_CHUNK = 256,
-    GENRE_TABLE_SIZE = 80
+    GENRE_TABLE_SIZE = 80,
+    MP4_MAX_DEPTH = 8,
+    MP4_BOX_LIMIT = 1024,
+    MP4A_CHILDREN = 44,
+    MP4_DATA_UTF8 = 1,
+    MP4_DATA_JPEG = 13,
+    MP4_DATA_PNG = 14,
+    ES_DESCRIPTOR_TAG = 3,
+    DECODER_CONFIG_TAG = 4,
+    DECODER_SPECIFIC_TAG = 5,
+    DECODER_CONFIG_SIZE = 13,
+    ES_DEPENDS_FLAG = 0x80,
+    ES_URL_FLAG = 0x40,
+    ES_OCR_FLAG = 0x20,
+    AAC_OBJECT_LC = 2,
+    AAC_OBJECT_ESCAPE = 31,
+    AAC_EXPLICIT_RATE = 15,
+    AAC_RATE_COUNT = 13,
+    ALAC_CONFIG_SIZE = 24,
+    ALAC_MAX_FRAME = 4096
 };
 
 typedef struct Reader {
@@ -663,11 +682,428 @@ static bool is_wav(Reader *reader)
     return read_at(reader, 0, header, 12) && same(header, "RIFF", 4) && same(header + 8, "WAVE", 4);
 }
 
+static uint16_t be16(const uint8_t *bytes)
+{
+    return (uint16_t)(bytes[0] << 8 | bytes[1]);
+}
+
+typedef struct Mp4Box {
+    uint8_t type[4];
+    uint32_t body;
+    uint32_t end;
+} Mp4Box;
+
+typedef struct Mp4Track {
+    bool sound;
+    bool playable;
+    uint8_t bits;
+    uint32_t timescale;
+    uint64_t duration;
+    uint32_t sample_rate;
+    uint8_t channels;
+} Mp4Track;
+
+typedef struct Mp4State {
+    TrackTags *tags;
+    Mp4Track track;
+    uint32_t boxes;
+    bool audio_seen;
+} Mp4State;
+
+typedef struct BitCursor {
+    const uint8_t *data;
+    uint32_t length;
+    uint32_t bit;
+} BitCursor;
+
+static bool mp4_box(const Reader *reader, uint32_t offset, uint32_t end, Mp4Box *box)
+{
+    uint8_t header[16];
+    if (end < offset || end - offset < 8 || !read_at(reader, offset, header, 8)) {
+        return false;
+    }
+    uint32_t available = end - offset;
+    uint32_t size = be32(header);
+    uint32_t header_size = 8;
+    if (size == 1) {
+        if (available < 16 || !read_at(reader, offset + 8, header + 8, 8)) {
+            return false;
+        }
+        header_size = 16;
+        size = be32(header + 8) != 0 ? available : be32(header + 12);
+    } else if (size == 0) {
+        size = available;
+    }
+    if (size < header_size) {
+        return false;
+    }
+    for (uint32_t index = 0; index < 4; index++) {
+        box->type[index] = header[4 + index];
+    }
+    box->body = offset + header_size;
+    box->end = offset + min_u32(size, available);
+    return true;
+}
+
+static uint32_t take_bits(BitCursor *cursor, uint32_t count)
+{
+    uint32_t value = 0;
+    for (uint32_t index = 0; index < count; index++) {
+        uint32_t byte = cursor->bit >> 3;
+        uint32_t bit = 0;
+        if (byte < cursor->length) {
+            bit = (uint32_t)(cursor->data[byte] >> (7 - (cursor->bit & 7))) & 1u;
+        }
+        value = value << 1 | bit;
+        cursor->bit++;
+    }
+    return value;
+}
+
+static void read_audio_specific_config(const uint8_t *data, uint32_t length, Mp4Track *track)
+{
+    static const uint32_t RATES[AAC_RATE_COUNT] = {96000, 88200, 64000, 48000, 44100, 32000,
+                                                   24000, 22050, 16000, 12000, 11025, 8000,
+                                                   7350};
+    BitCursor cursor = {data, length, 0};
+    uint32_t object_type = take_bits(&cursor, 5);
+    if (object_type == AAC_OBJECT_ESCAPE) {
+        object_type = 32 + take_bits(&cursor, 6);
+    }
+    uint32_t rate_index = take_bits(&cursor, 4);
+    uint32_t rate = 0;
+    if (rate_index == AAC_EXPLICIT_RATE) {
+        rate = take_bits(&cursor, 24);
+    } else if (rate_index < AAC_RATE_COUNT) {
+        rate = RATES[rate_index];
+    }
+    uint32_t channels = take_bits(&cursor, 4);
+    if (cursor.bit > length * 8u) {
+        return;
+    }
+    track->bits = 16;
+    track->playable = object_type == AAC_OBJECT_LC && (channels == 1 || channels == 2);
+    track->channels = (uint8_t)channels;
+    if (rate != 0) {
+        track->sample_rate = rate;
+    }
+}
+
+static uint32_t descriptor_length(const uint8_t *data, uint32_t length, uint32_t *position,
+                                  uint8_t tag)
+{
+    if (*position >= length || data[*position] != tag) {
+        return 0;
+    }
+    (*position)++;
+    uint32_t size = 0;
+    for (uint32_t index = 0; index < 4 && *position < length; index++) {
+        uint8_t byte = data[(*position)++];
+        size = size << 7 | (byte & 0x7Fu);
+        if ((byte & 0x80) == 0) {
+            return min_u32(size, length - *position);
+        }
+    }
+    return 0;
+}
+
+static void read_esds(const uint8_t *data, uint32_t length, Mp4Track *track)
+{
+    uint32_t position = 4;
+    if (descriptor_length(data, length, &position, ES_DESCRIPTOR_TAG) < 3) {
+        return;
+    }
+    uint8_t flags = data[position + 2];
+    position += 3;
+    if (flags & ES_DEPENDS_FLAG) {
+        position += 2;
+    }
+    if (flags & ES_URL_FLAG) {
+        if (position >= length) {
+            return;
+        }
+        position += 1u + data[position];
+    }
+    if (flags & ES_OCR_FLAG) {
+        position += 2;
+    }
+    if (position >= length ||
+        descriptor_length(data, length, &position, DECODER_CONFIG_TAG) < DECODER_CONFIG_SIZE) {
+        return;
+    }
+    position += DECODER_CONFIG_SIZE;
+    uint32_t config = descriptor_length(data, length, &position, DECODER_SPECIFIC_TAG);
+    if (config >= 2) {
+        read_audio_specific_config(data + position, config, track);
+    }
+}
+
+static void read_alac_config(const uint8_t *data, uint32_t length, Mp4Track *track)
+{
+    if (length < ALAC_CONFIG_SIZE) {
+        return;
+    }
+    uint32_t frame_length = be32(data);
+    uint8_t bit_depth = data[5];
+    uint8_t channels = data[9];
+    uint32_t sample_rate = be32(data + 20);
+    if (frame_length == 0 || frame_length > ALAC_MAX_FRAME || sample_rate == 0 ||
+        (channels != 1 && channels != 2) ||
+        (bit_depth != 16 && bit_depth != 20 && bit_depth != 24)) {
+        return;
+    }
+    track->playable = true;
+    track->bits = bit_depth;
+    track->channels = channels;
+    track->sample_rate = sample_rate;
+}
+
+static void read_stsd(Reader *reader, const Mp4Box *box, Mp4Track *track)
+{
+    uint8_t *data = reader->buffer;
+    uint32_t length = min_u32(box->end - box->body, FIELD_BUFFER);
+    if (length < MP4A_CHILDREN || !read_at(reader, box->body, data, length)) {
+        return;
+    }
+    bool alac = same(data + 12, "alac", 4);
+    if (!alac && !same(data + 12, "mp4a", 4)) {
+        return;
+    }
+    uint32_t entry_end = 8 + min_u32(be32(data + 8), length - 8);
+    uint16_t version = be16(data + 24);
+    track->channels = (uint8_t)be16(data + 32);
+    track->sample_rate = be32(data + 40) >> 16;
+    uint32_t child = MP4A_CHILDREN + (version == 1 ? 16u : version == 2 ? 36u : 0u);
+    while (child < entry_end && entry_end - child >= 8) {
+        uint32_t size = be32(data + child);
+        if (size < 8 || size > entry_end - child) {
+            return;
+        }
+        if (alac && same(data + child + 4, "alac", 4)) {
+            read_alac_config(data + child + 12, size < 12 ? 0 : size - 12, track);
+            return;
+        }
+        if (!alac && same(data + child + 4, "esds", 4)) {
+            read_esds(data + child + 8, size - 8, track);
+            return;
+        }
+        child += size;
+    }
+}
+
+static void read_mdhd(Reader *reader, const Mp4Box *box, Mp4Track *track)
+{
+    uint8_t *data = reader->buffer;
+    uint32_t length = min_u32(box->end - box->body, 32);
+    if (length < 20 || !read_at(reader, box->body, data, length)) {
+        return;
+    }
+    if (data[0] == 1) {
+        if (length == 32) {
+            track->timescale = be32(data + 20);
+            track->duration = (uint64_t)be32(data + 24) << 32 | be32(data + 28);
+        }
+    } else {
+        track->timescale = be32(data + 12);
+        track->duration = be32(data + 16);
+    }
+}
+
+static void read_hdlr(Reader *reader, const Mp4Box *box, Mp4Track *track)
+{
+    uint8_t data[12];
+    if (box->end - box->body >= 12 && read_at(reader, box->body, data, 12) &&
+        same(data + 8, "soun", 4)) {
+        track->sound = true;
+    }
+}
+
+static uint32_t mp4_duration_ms(uint64_t duration, uint32_t timescale)
+{
+    if (timescale == 0) {
+        return 0;
+    }
+    uint64_t seconds = duration / timescale;
+    if (seconds > UINT32_MAX / 1000u) {
+        return UINT32_MAX;
+    }
+    uint64_t total = seconds * 1000u + duration % timescale * 1000u / timescale;
+    return total > UINT32_MAX ? UINT32_MAX : (uint32_t)total;
+}
+
+static void commit_track(Mp4State *state)
+{
+    const Mp4Track *track = &state->track;
+    if (!track->sound || state->audio_seen) {
+        return;
+    }
+    state->audio_seen = true;
+    if (!track->playable) {
+        return;
+    }
+    TrackTags *tags = state->tags;
+    tags->format = MEDIA_M4A;
+    tags->sample_rate = track->sample_rate;
+    tags->channels = track->channels;
+    tags->bits = track->bits;
+    tags->duration_ms = mp4_duration_ms(track->duration, track->timescale);
+}
+
+static Field mp4_field(const uint8_t *type)
+{
+    static const struct {
+        char id[5];
+        Field field;
+    } FIELDS[] = {
+        {"\251nam", FIELD_TITLE}, {"\251ART", FIELD_ARTIST}, {"aART", FIELD_ALBUM_ARTIST},
+        {"\251alb", FIELD_ALBUM}, {"\251gen", FIELD_GENRE},  {"\251day", FIELD_YEAR},
+    };
+    for (size_t index = 0; index < sizeof FIELDS / sizeof FIELDS[0]; index++) {
+        if (same(type, FIELDS[index].id, 4)) {
+            return FIELDS[index].field;
+        }
+    }
+    return FIELD_NONE;
+}
+
+static void read_mp4_number(Reader *reader, uint32_t offset, uint32_t length, uint8_t *target)
+{
+    uint8_t data[4];
+    if (length >= 4 && *target == 0 && read_at(reader, offset, data, 4) && be16(data + 2) < 256) {
+        *target = (uint8_t)be16(data + 2);
+    }
+}
+
+static void read_mp4_genre(Reader *reader, uint32_t offset, uint32_t length, TrackTags *tags)
+{
+    uint8_t data[2];
+    if (length < 2 || tags->genre[0] != '\0' || !read_at(reader, offset, data, 2)) {
+        return;
+    }
+    uint16_t number = be16(data);
+    if (number >= 1 && number <= GENRE_TABLE_SIZE) {
+        copy_ascii(tags->genre, TAG_GENRE_MAX, ID3V1_GENRES[number - 1]);
+    }
+}
+
+static void read_mp4_item(Reader *reader, Mp4State *state, const Mp4Box *item)
+{
+    TrackTags *tags = state->tags;
+    uint8_t header[8];
+    Mp4Box data;
+    if (!mp4_box(reader, item->body, item->end, &data) || !same(data.type, "data", 4) ||
+        data.end - data.body < 8 || !read_at(reader, data.body, header, 8)) {
+        return;
+    }
+    uint32_t kind = be32(header) & 0xFFFFFFu;
+    uint32_t start = data.body + 8;
+    uint32_t length = data.end - start;
+    if (same(item->type, "covr", 4)) {
+        if ((kind == MP4_DATA_JPEG || kind == MP4_DATA_PNG) && length != 0 &&
+            tags->picture_size == 0) {
+            tags->picture_offset = start;
+            tags->picture_size = length;
+            tags->picture_is_front = true;
+        }
+    } else if (same(item->type, "trkn", 4)) {
+        read_mp4_number(reader, start, length, &tags->track);
+    } else if (same(item->type, "disk", 4)) {
+        read_mp4_number(reader, start, length, &tags->disc);
+    } else if (same(item->type, "gnre", 4)) {
+        read_mp4_genre(reader, start, length, tags);
+    } else {
+        Field field = mp4_field(item->type);
+        if (field == FIELD_NONE || kind != MP4_DATA_UTF8) {
+            return;
+        }
+        length = min_u32(length, field == FIELD_YEAR ? 4u : FIELD_BUFFER);
+        if (read_at(reader, start, reader->buffer, length)) {
+            store_field(tags, field, reader->buffer, length, TEXT_UTF8);
+        }
+    }
+}
+
+static void walk_mp4(Reader *reader, Mp4State *state, uint32_t offset, uint32_t end,
+                     uint32_t depth, bool items);
+
+static bool is_mp4_container(const uint8_t *type)
+{
+    static const char CONTAINERS[][5] = {"moov", "mdia", "minf", "stbl", "udta"};
+    for (size_t index = 0; index < sizeof CONTAINERS / sizeof CONTAINERS[0]; index++) {
+        if (same(type, CONTAINERS[index], 4)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void visit_mp4_box(Reader *reader, Mp4State *state, const Mp4Box *box, uint32_t depth)
+{
+    if (same(box->type, "trak", 4)) {
+        state->track = (Mp4Track){0};
+        walk_mp4(reader, state, box->body, box->end, depth + 1, false);
+        commit_track(state);
+    } else if (same(box->type, "meta", 4)) {
+        uint8_t header[8];
+        uint32_t start = box->body;
+        if (box->end - start >= 8 && read_at(reader, start, header, 8) &&
+            !same(header + 4, "hdlr", 4)) {
+            start += 4;
+        }
+        walk_mp4(reader, state, start, box->end, depth + 1, false);
+    } else if (same(box->type, "ilst", 4)) {
+        walk_mp4(reader, state, box->body, box->end, depth + 1, true);
+    } else if (is_mp4_container(box->type)) {
+        walk_mp4(reader, state, box->body, box->end, depth + 1, false);
+    } else if (same(box->type, "mdhd", 4)) {
+        read_mdhd(reader, box, &state->track);
+    } else if (same(box->type, "hdlr", 4)) {
+        read_hdlr(reader, box, &state->track);
+    } else if (same(box->type, "stsd", 4)) {
+        read_stsd(reader, box, &state->track);
+    }
+}
+
+static void walk_mp4(Reader *reader, Mp4State *state, uint32_t offset, uint32_t end,
+                     uint32_t depth, bool items)
+{
+    Mp4Box box;
+    if (depth > MP4_MAX_DEPTH) {
+        return;
+    }
+    while (state->boxes < MP4_BOX_LIMIT && mp4_box(reader, offset, end, &box)) {
+        state->boxes++;
+        if (items) {
+            read_mp4_item(reader, state, &box);
+        } else {
+            visit_mp4_box(reader, state, &box, depth);
+        }
+        offset = box.end;
+    }
+}
+
+static bool is_mp4(Reader *reader)
+{
+    uint8_t header[8];
+    return read_at(reader, 0, header, 8) && same(header + 4, "ftyp", 4);
+}
+
+static bool parse_mp4(Reader *reader, TrackTags *tags)
+{
+    Mp4State state = {0};
+    state.tags = tags;
+    walk_mp4(reader, &state, 0, reader->source->size, 0, false);
+    return tags->format == MEDIA_M4A;
+}
+
 bool tags_read(const ByteSource *source, TrackTags *tags)
 {
     static Reader reader;
     reader.source = source;
     *tags = (TrackTags){0};
+    if (is_mp4(&reader)) {
+        return parse_mp4(&reader, tags);
+    }
     if (is_wav(&reader)) {
         return parse_wav(&reader, tags);
     }

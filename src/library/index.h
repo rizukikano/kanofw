@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "fat.h"
+#include "tags.h"
 
 #ifndef INDEX_MAX_TRACKS
 #define INDEX_MAX_TRACKS 5000
@@ -28,6 +29,11 @@ typedef struct IndexTrack {
     uint32_t format : 2;
     uint32_t contiguous : 1;
 } IndexTrack;
+
+static inline MediaFormat index_track_format(const IndexTrack *track)
+{
+    return (MediaFormat)(track->format + 1);
+}
 
 typedef struct IndexAlbum {
     uint32_t title;

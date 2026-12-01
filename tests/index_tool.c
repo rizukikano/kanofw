@@ -126,7 +126,7 @@ int main(int argc, char **argv)
         const IndexTrack *track = &index_data.tracks[i];
         printf("track|%s|%u|%u|%s|%u|%u|%u|%u\n",
                index_text(&index_data, index_data.albums[track->album].title), track->disc,
-               track->number, title_of(track), track->seconds, track->format,
+               track->number, title_of(track), track->seconds, (unsigned)index_track_format(track),
                (unsigned)track->size, (unsigned)track->first_cluster);
     }
     return 0;

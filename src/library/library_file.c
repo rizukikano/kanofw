@@ -5,7 +5,7 @@
 
 enum {
     MAGIC = 0x4C57464E,
-    VERSION = 2,
+    VERSION = 3,
     NO_SECTOR = 0xFFFFFFFFu,
     MAX_TITLE_BYTES = 1 << 18,
     LAYOUT = sizeof(IndexTrack) | sizeof(IndexAlbum) << 8 | sizeof(IndexName) << 16,

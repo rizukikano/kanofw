@@ -23,7 +23,7 @@ static bool read_memory(void *context, uint32_t offset, void *buffer, uint32_t l
 
 static void print_tags(const TrackTags *tags)
 {
-    static const char *const FORMATS[] = {"unknown", "flac", "mp3", "wav"};
+    static const char *const FORMATS[] = {"unknown", "flac", "mp3", "wav", "m4a"};
     printf("format=%s\ntitle=%s\nartist=%s\nalbum=%s\nalbum_artist=%s\ngenre=%s\n",
            FORMATS[tags->format], tags->title, tags->artist, tags->album, tags->album_artist,
            tags->genre);

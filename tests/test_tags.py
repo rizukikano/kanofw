@@ -115,6 +115,69 @@ def wav_file(seconds, rate=48000, channels=2, bits=24, info=()):
     return b"RIFF" + struct.pack("<I", len(chunks) + 4) + b"WAVE" + chunks
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(100))
+ASC_LC_44K_STEREO = bytes([0x12, 0x10])
+
+
+def box(kind, body, wide=False):
+    if wide:
+        return struct.pack(">I", 1) + kind + struct.pack(">Q", len(body) + 16) + body
+    return struct.pack(">I", len(body) + 8) + kind + body
+
+
+def descriptor(tag, body):
+    return bytes([tag, 0x80, 0x80, 0x80 | 0, len(body)]) + body
+
+
+def esds(config):
+    decoder = bytes([0x40, 0x15]) + bytes(11) + descriptor(5, config)
+    return box(b"esds", bytes(4) + descriptor(3, b"\x00\x01\x00" + descriptor(4, decoder)))
+
+
+def mp4_track(entry, handler=b"soun", timescale=44100, duration=44100 * 3, mdhd_version=0):
+    if mdhd_version == 1:
+        mdhd = bytes([1, 0, 0, 0]) + bytes(16) + struct.pack(">IQ", timescale, duration)
+    else:
+        mdhd = bytes(12) + struct.pack(">II", timescale, duration)
+    hdlr = bytes(8) + handler + bytes(13)
+    stsd = box(b"stsd", bytes(4) + struct.pack(">I", 1) + entry)
+    stbl = box(b"stbl", stsd + box(b"stts", bytes(8)))
+    mdia = box(b"mdia", box(b"mdhd", mdhd + bytes(4)) + box(b"hdlr", hdlr) +
+               box(b"minf", stbl))
+    return box(b"trak", box(b"tkhd", bytes(84)) + mdia)
+
+
+def mp4a(config, channels=2, rate=44100):
+    body = bytes(6) + struct.pack(">H", 1) + bytes(8) + struct.pack(">HHHH", channels, 16, 0, 0)
+    return box(b"mp4a", body + struct.pack(">I", rate << 16) + esds(config))
+
+
+def ilst_item(kind, data_type, payload):
+    return box(kind, box(b"data", struct.pack(">II", data_type, 0) + payload))
+
+
+def m4a_file(items, tracks, full_meta=True, mdat_first=False, wide_mdat=False):
+    hdlr = box(b"hdlr", bytes(8) + b"mdir" + b"appl" + bytes(9))
+    meta = box(b"meta", (bytes(4) if full_meta else b"") + hdlr + box(b"ilst", b"".join(items)))
+    moov = box(b"moov", box(b"mvhd", bytes(100)) + b"".join(tracks) + box(b"udta", meta))
+    mdat = box(b"mdat", bytes(3000), wide=wide_mdat)
+    ftyp = box(b"ftyp", b"M4A " + bytes(4) + b"M4A isom")
+    return ftyp + (mdat + moov if mdat_first else moov + mdat)
+
+
+def ffmpeg_m4a(path, extra, cover=None, codec=("-c:a", "aac"), faststart=False):
+    command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+               "sine=frequency=440:sample_rate=44100:duration=2.5"]
+    if cover is not None:
+        command += ["-i", str(cover), "-map", "0", "-map", "1", "-c:v", "mjpeg",
+                    "-disposition:v", "attached_pic"]
+    command += [*codec, "-ac", "2", *extra]
+    if faststart:
+        command += ["-movflags", "+faststart"]
+    subprocess.run(command + [str(path)], check=True)
+    return path.read_bytes()
+
+
 SAMPLES = {
     "flac": flac_file(
         ["TITLE=Café Noir", "artist=Ellis Trio", "ALBUM=Blue Hour Sessions",
@@ -137,6 +200,22 @@ SAMPLES = {
     + mp3_frames(MPEG2_64K_MONO, MPEG2_FRAME, 50),
     "mp3_v1": bytes(37) + mp3_frames(MPEG1_128K, MPEG1_FRAME, 120)
     + id3v1("Only V1 Title", "V1 Artist", "V1 Album", "1999", 9, 17),
+    "m4a_hand": m4a_file(
+        [ilst_item(b"\xA9nam", 1, "夜の雨 Étude".encode()), ilst_item(b"\xA9ART", 1, b"Aria Lenz"),
+         ilst_item(b"aART", 1, b"Various"), ilst_item(b"\xA9alb", 1, b"Night Album"),
+         ilst_item(b"gnre", 0, struct.pack(">H", 9)), ilst_item(b"\xA9day", 1, b"20190704"),
+         ilst_item(b"trkn", 0, struct.pack(">HHHH", 0, 3, 12, 0)),
+         ilst_item(b"disk", 0, struct.pack(">HHH", 0, 2, 2)), ilst_item(b"covr", 14, PNG)],
+        [mp4_track(bytes(40), handler=b"vide"),
+         mp4_track(mp4a(ASC_LC_44K_STEREO), timescale=48000, duration=48000 * 61 + 24000,
+                   mdhd_version=1)],
+        full_meta=False, mdat_first=True, wide_mdat=True),
+    "m4a_long": m4a_file(
+        [ilst_item(b"\xA9nam", 1, ("é" * 300).encode()), ilst_item(b"\xA9gen", 1, b"Ambient"),
+         ilst_item(b"gnre", 0, struct.pack(">H", 9))],
+        [mp4_track(mp4a(bytes([0x11, 0x88]), channels=1, rate=48000))]),
+    "m4a_he": m4a_file([], [mp4_track(mp4a(bytes([0x2B, 0x92, 0x08, 0x00])))]),
+    "m4a_surround": m4a_file([], [mp4_track(mp4a(bytes([0x12, 0x30]), channels=6))]),
     "wav": wav_file(3, info=[("INAM", "Wave Title"), ("IART", "Wave Artist")]),
 }
 
@@ -146,6 +225,30 @@ class TagsTest(unittest.TestCase):
     def setUpClass(cls):
         compile_tool()
         cls.directory = tempfile.TemporaryDirectory()
+        cover = Path(cls.directory.name) / "cover.jpg"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                        "color=c=red:s=32x32", "-frames:v", "1", str(cover)], check=True)
+        cls.cover = cover.read_bytes()
+        metadata = ["-metadata", "title=Smoke & Velvet ♪", "-metadata", "artist=Ellis Trio",
+                    "-metadata", "album=Blue Hour", "-metadata", "album_artist=Ellis Trio",
+                    "-metadata", "genre=Jazz", "-metadata", "date=2018",
+                    "-metadata", "track=4/9", "-metadata", "disc=1/2"]
+        made = {
+            "ff_tail": ffmpeg_m4a(Path(cls.directory.name) / "tail.m4a", metadata, cover),
+            "ff_fast": ffmpeg_m4a(Path(cls.directory.name) / "fast.m4a", metadata, cover,
+                                  faststart=True),
+            "ff_alac16": ffmpeg_m4a(Path(cls.directory.name) / "alac16.m4a", metadata, cover,
+                                    codec=("-c:a", "alac", "-sample_fmt", "s16p")),
+            "ff_alac24": ffmpeg_m4a(Path(cls.directory.name) / "alac24.m4a", metadata,
+                                    codec=("-c:a", "alac", "-sample_fmt", "s32p")),
+            "ff_flac": ffmpeg_m4a(Path(cls.directory.name) / "flac.mp4", metadata,
+                                  codec=("-c:a", "flac", "-strict", "-2")),
+        }
+        video = Path(cls.directory.name) / "video.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                        "color=c=blue:s=32x32:d=1", "-c:v", "mpeg4", str(video)], check=True)
+        made["ff_video"] = video.read_bytes()
+        SAMPLES.update(made)
         cls.paths = {}
         for name, data in SAMPLES.items():
             path = Path(cls.directory.name) / name
@@ -219,6 +322,60 @@ class TagsTest(unittest.TestCase):
         self.assertEqual((tags["sample_rate"], tags["channels"], tags["bits"]), ("48000", "2", "24"))
         self.assertEqual(tags["duration_ms"], "3000")
 
+    def test_m4a_ffmpeg_moov_at_end_and_faststart(self):
+        for name in ("ff_tail", "ff_fast"):
+            tags = self.tags(name)
+            self.assertEqual(tags["format"], "m4a")
+            self.assertEqual(tags["title"], "Smoke & Velvet ♪")
+            self.assertEqual((tags["artist"], tags["album"], tags["album_artist"]),
+                             ("Ellis Trio", "Blue Hour", "Ellis Trio"))
+            self.assertEqual((tags["genre"], tags["year"], tags["track"], tags["disc"]),
+                             ("Jazz", "2018", "4", "1"))
+            self.assertEqual((tags["sample_rate"], tags["channels"], tags["bits"]),
+                             ("44100", "2", "16"))
+            self.assertLess(abs(int(tags["duration_ms"]) - 2500), 60)
+            offset, size = int(tags["picture_offset"]), int(tags["picture_size"])
+            self.assertEqual(SAMPLES[name][offset:offset + size], self.cover)
+            self.assertEqual(tags["picture_front"], "1")
+
+    def test_m4a_hand_built_boxes(self):
+        tags = self.tags("m4a_hand")
+        self.assertEqual(tags["format"], "m4a")
+        self.assertEqual(tags["title"], "夜の雨 Étude")
+        self.assertEqual((tags["artist"], tags["album_artist"], tags["album"]),
+                         ("Aria Lenz", "Various", "Night Album"))
+        self.assertEqual((tags["genre"], tags["year"], tags["track"], tags["disc"]),
+                         ("Jazz", "2019", "3", "2"))
+        self.assertEqual((tags["sample_rate"], tags["channels"]), ("44100", "2"))
+        self.assertEqual(tags["duration_ms"], "61500")
+        offset, size = int(tags["picture_offset"]), int(tags["picture_size"])
+        self.assertEqual(SAMPLES["m4a_hand"][offset:offset + size], PNG)
+
+    def test_m4a_long_title_text_genre_and_mono(self):
+        tags = self.tags("m4a_long")
+        self.assertEqual(tags["title"], "é" * ((128 - 1) // 2))
+        self.assertEqual(tags["genre"], "Ambient")
+        self.assertEqual((tags["sample_rate"], tags["channels"], tags["duration_ms"]),
+                         ("48000", "1", "3000"))
+
+    def test_m4a_alac_16_and_24_bit(self):
+        for name, bits in (("ff_alac16", "16"), ("ff_alac24", "24")):
+            tags = self.tags(name)
+            self.assertEqual(tags["format"], "m4a")
+            self.assertEqual((tags["title"], tags["artist"], tags["track"], tags["year"]),
+                             ("Smoke & Velvet ♪", "Ellis Trio", "4", "2018"))
+            self.assertEqual((tags["sample_rate"], tags["channels"], tags["bits"]),
+                             ("44100", "2", bits))
+            self.assertLess(abs(int(tags["duration_ms"]) - 2500), 60)
+        tags = self.tags("ff_alac16")
+        offset, size = int(tags["picture_offset"]), int(tags["picture_size"])
+        self.assertEqual(SAMPLES["ff_alac16"][offset:offset + size], self.cover)
+
+    def test_m4a_unsupported_streams_are_refused(self):
+        for name in ("ff_flac", "ff_video", "m4a_he", "m4a_surround"):
+            result = subprocess.run([str(TOOL), str(self.paths[name])], capture_output=True)
+            self.assertEqual(result.returncode, 1, name)
+
     def test_unknown_data_is_rejected(self):
         path = Path(self.directory.name) / "junk"
         path.write_bytes(bytes(random.Random(3).randrange(1, 255) & 0xFE for _ in range(5000)))
@@ -233,17 +390,20 @@ class TagsTest(unittest.TestCase):
                               {generator.randrange(len(data)) for _ in range(12)}):
                 variants.append(data[:cut])
             for _ in range(25):
-                damaged = bytearray(data[:4096])
-                for _ in range(8):
-                    damaged[generator.randrange(len(damaged))] = generator.randrange(256)
+                damaged = bytearray(data if name.startswith(("m4a", "ff_")) else data[:4096])
+                for index in range(8):
+                    low = max(0, len(damaged) - 4096) if index % 2 else 0
+                    damaged[generator.randrange(low, len(damaged))] = generator.randrange(256)
                 variants.append(bytes(damaged))
         paths = []
         for index, data in enumerate(variants):
             path = Path(self.directory.name) / f"variant{index}"
             path.write_bytes(data)
             paths.append(str(path))
-        result = subprocess.run([str(TOOL), "--quiet", *paths], capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace")[:2000])
+        for start in range(0, len(paths), 100):
+            result = subprocess.run([str(TOOL), "--quiet", *paths[start:start + 100]],
+                                    capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace")[:2000])
 
 
 if __name__ == "__main__":

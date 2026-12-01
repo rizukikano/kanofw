@@ -19,7 +19,8 @@ typedef enum MediaFormat {
     MEDIA_UNKNOWN,
     MEDIA_FLAC,
     MEDIA_MP3,
-    MEDIA_WAV
+    MEDIA_WAV,
+    MEDIA_M4A
 } MediaFormat;
 
 typedef struct TrackTags {
