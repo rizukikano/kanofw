@@ -9,11 +9,6 @@
 #define NVIC_ICPR0 0xE000E280u
 #define SYSTICK_CTRL 0xE000E010u
 #define SCB_VTOR 0xE000ED08u
-#define DEMCR 0xE000EDFCu
-#define DWT_CTRL 0xE0001000u
-#define DWT_CYCCNT 0xE0001004u
-#define DEMCR_TRACE 0x01000000u
-#define DWT_COUNT_CYCLES 0x1u
 
 typedef void (*Handler)(void);
 
@@ -71,12 +66,10 @@ static bool read_from_core0(void *context, uint32_t offset, void *buffer, uint32
     control->read_length = length;
     control->read_buffer = (uint32_t)(uintptr_t)buffer;
     uint32_t request = control->read_posted + 1u;
-    uint32_t started = REG(DWT_CYCCNT);
     barrier();
     control->read_posted = request;
     while (control->read_finished != request) {
     }
-    control->wait_cycles += REG(DWT_CYCCNT) - started;
     barrier();
     return control->read_ok != 0;
 }
@@ -122,11 +115,6 @@ void core1_reset(void)
     for (uint32_t *word = &core1_bss_start; word < &core1_bss_end; word++) {
         *word = 0;
     }
-    REG(DEMCR) |= DEMCR_TRACE;
-    REG(DWT_CYCCNT) = 0;
-    REG(DWT_CTRL) |= DWT_COUNT_CYCLES;
-    control->busy_cycles = 0;
-    control->wait_cycles = 0;
     uint32_t seen = control->posted;
     barrier();
     control->ready = CORE1_READY_MAGIC;
@@ -137,9 +125,7 @@ void core1_reset(void)
         }
         seen = posted;
         barrier();
-        uint32_t started = REG(DWT_CYCCNT);
         control->result = run(control->command);
-        control->busy_cycles += REG(DWT_CYCCNT) - started;
         barrier();
         control->finished = posted;
     }

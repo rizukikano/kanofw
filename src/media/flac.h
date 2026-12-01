@@ -5,8 +5,12 @@
 
 #include "tags.h"
 
+#ifndef FLAC_INPUT_SIZE
+#define FLAC_INPUT_SIZE 4096
+#endif
+
 enum {
-    FLAC_INPUT_BYTES = 4096,
+    FLAC_INPUT_BYTES = FLAC_INPUT_SIZE,
     FLAC_SECTOR_BYTES = 512,
     FLAC_MAX_BLOCK = 4608,
     FLAC_END = 0,

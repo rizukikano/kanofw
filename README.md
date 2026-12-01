@@ -106,7 +106,7 @@ Run them with `..\toolchains\.venv\Scripts\python.exe`.
 | Code and vectors | `0x03050000` | `0x38000` max: images whose code ends above `0x03088000` do not boot (V185-V187); standalone image only; the stock slot holds `0x29C14`) |
 | Library names (`.high_ram`) | `0x0308E000` | 64 KB: album, artist and genre names. Song titles live in `kanofw.lib` |
 | Stack top | `0x03004000` | grows down |
-| Core 1 RAM (`0x01000000`) | `0x01000000` | 384 KB: start-up words for core 1 (256 B area), covers, playback buffers, library index, then the core 1 FLAC decoder at `0x0105BE00` and its control block at `0x0105FF00` |
+| Core 1 RAM (`0x01000000`) | `0x01000000` | 384 KB: start-up words for core 1 (256 B area), covers, playback buffers, library index, then the core 1 FLAC decoder at `0x01059400` and its control block at `0x0105FF00` |
 
 Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
 
@@ -187,7 +187,7 @@ the part of the program that caused it, and buffer / FIFO dropouts.
 With `kanofw.c1` on the card, the first core loads it at start-up into the end of core 1's RAM. For
 each FLAC song it restarts core 1, which opens the file and decodes one block at a time into the
 playback buffers while the first core keeps drawing the screen. Core 1 cannot reach the card, so it
-asks for file data through the control block and the first core reads it straight into core 1's
+asks for file data, 16 KB at a time, through the control block and the first core reads it straight into core 1's
 input buffer. Core 1 runs at 100 MHz, half the first core's speed. If core 1 stops answering for 2 s,
 the first core reopens the file and carries on decoding itself. ALAC, AAC, MP3 and WAV stay on the
 first core.

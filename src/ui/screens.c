@@ -721,8 +721,8 @@ static void build_diagnostics(Ui *ui)
     }
     info_row(ui, y, "Output", text);
     y += INFO_ROW;
-    text_format(text, sizeof text, audio->core1 ? "%u%% core 1, wait %u%%" : "%u%% (card %u%%)",
-                (unsigned)audio->decode_percent, (unsigned)audio->card_percent);
+    text_format(text, sizeof text, "%u%% (card %u%%)%s", (unsigned)audio->decode_percent,
+                (unsigned)audio->card_percent, audio->core1 ? " core 1" : "");
     info_row(ui, y, "Decode load", text);
     y += INFO_ROW;
     text_format(text, sizeof text, "%u MHz", (unsigned)audio->cpu_mhz);
