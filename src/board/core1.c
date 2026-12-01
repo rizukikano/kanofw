@@ -117,3 +117,26 @@ void device_core1_test(char *text, int capacity)
         text_format(text, (size_t)capacity, "%s", FAILURES[result]);
     }
 }
+
+static volatile uint32_t main_ram_word;
+
+static uint32_t read_time_ns(volatile const uint32_t *word)
+{
+    enum { READS = 200000 };
+    uint32_t sum = 0;
+    uint32_t started = micros();
+    for (uint32_t index = 0; index < READS; index++) {
+        sum += *word;
+    }
+    uint32_t elapsed = micros() - started;
+    main_ram_word = sum;
+    return elapsed * 1000u / READS;
+}
+
+void device_memory_test(char *text, int capacity)
+{
+    uint32_t main_ns = read_time_ns(&main_ram_word);
+    uint32_t extra_ns = read_time_ns((volatile const uint32_t *)CORE1_BANK_1_PROBE);
+    text_format(text, (size_t)capacity, "Main %u ns, core 1 RAM %u ns", (unsigned)main_ns,
+                (unsigned)extra_ns);
+}

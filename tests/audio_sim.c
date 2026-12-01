@@ -68,6 +68,11 @@ void device_core1_test(char *text, int capacity)
     }
 }
 
+void device_memory_test(char *text, int capacity)
+{
+    device_core1_test(text, capacity);
+}
+
 void device_set_brightness(int level)
 {
     (void)level;
