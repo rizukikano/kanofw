@@ -3,6 +3,7 @@
 
 #include "audio.h"
 #include "device.h"
+#include "eq.h"
 #include "wireless.h"
 #include "ui.h"
 
@@ -133,6 +134,8 @@ const char *app_view_title(const App *app, const View *view)
         return "Settings";
     case VIEW_BLUETOOTH:
         return "Bluetooth";
+    case VIEW_EQ:
+        return "Equalizer";
     case VIEW_TRACKS:
         switch (view->arg & 0xF) {
         case SOURCE_LIKED:
@@ -241,6 +244,7 @@ static void pop_view(App *app)
     }
     app->scrubbing = false;
     app->adjusting = false;
+    app->eq_field = 0;
     follow_focus(app);
 }
 
@@ -471,6 +475,33 @@ static bool focused_item(App *app, Item *item)
     return true;
 }
 
+enum {
+    EQ_FIELDS = 4,
+    EQ_FIELD_FREQUENCY = 1,
+    EQ_FIELD_GAIN = 2,
+    EQ_FIELD_Q = 3,
+    EQ_SAVED_MARKER = 0xE5
+};
+
+static void eq_changed(App *app)
+{
+    audio_set_eq(&app->eq);
+    app->save_wanted = true;
+}
+
+static void adjust_eq(App *app, int steps)
+{
+    EqBand *band = &app->eq.bands[app->eq_band % EQ_BANDS];
+    if (app->eq_field == EQ_FIELD_FREQUENCY) {
+        band->frequency = (uint8_t)clamp(band->frequency + steps, 0, EQ_FREQUENCY_COUNT - 1);
+    } else if (app->eq_field == EQ_FIELD_GAIN) {
+        band->gain = (int8_t)clamp(band->gain + steps, -EQ_MAX_GAIN, EQ_MAX_GAIN);
+    } else {
+        band->q = (uint8_t)clamp(band->q + steps, 0, EQ_Q_COUNT - 1);
+    }
+    eq_changed(app);
+}
+
 static void activate(App *app, const Item *item)
 {
     switch (item->kind) {
@@ -493,7 +524,7 @@ static void activate(App *app, const Item *item)
         do_control(app, (Control)item->value);
         break;
     case ITEM_SETTING:
-        if (item->value >= SETTING_BT_DEVICE) {
+        if (item->value >= SETTING_BT_DEVICE && item->value < SETTING_EQ_BAND) {
             wireless_choose(item->value - SETTING_BT_DEVICE);
         } else if (item->value == SETTING_BT_OPEN) {
             push_view(app, VIEW_BLUETOOTH, 0);
@@ -504,10 +535,20 @@ static void activate(App *app, const Item *item)
             wireless_scan();
         } else if (item->value == SETTING_USB) {
             app->usb_requested = true;
-        } else if (item->value == SETTING_EQ) {
-            app->eq_preset = (uint8_t)((app->eq_preset + 1) % EQ_PRESET_COUNT);
-            audio_set_eq(app->eq_preset);
-            app->save_wanted = true;
+        } else if (item->value >= SETTING_EQ_BAND) {
+            int band = item->value - SETTING_EQ_BAND;
+            app->eq_field = app->eq_band == band ? (uint8_t)((app->eq_field + 1) % EQ_FIELDS) : 1;
+            app->eq_band = (uint8_t)band;
+        } else if (item->value == SETTING_EQ_OPEN) {
+            push_view(app, VIEW_EQ, 0);
+        } else if (item->value == SETTING_EQ_POWER) {
+            app->eq.on = !app->eq.on;
+            eq_changed(app);
+        } else if (item->value == SETTING_EQ_RESET) {
+            bool on = app->eq.on;
+            app->eq = eq_defaults();
+            app->eq.on = on;
+            eq_changed(app);
         } else {
             app->adjusting = !app->adjusting;
         }
@@ -548,6 +589,8 @@ static void on_back(App *app)
 {
     if (app->scrubbing) {
         app->scrubbing = false;
+    } else if (app->eq_field != 0) {
+        app->eq_field = 0;
     } else if (app->adjusting) {
         app->adjusting = false;
     } else if (app->depth > 1) {
@@ -582,6 +625,10 @@ static void on_wheel(App *app, int steps)
 {
     if (app->scrubbing) {
         seek(app, steps);
+        return;
+    }
+    if (app->eq_field != 0) {
+        adjust_eq(app, steps);
         return;
     }
     if (app->adjusting) {
@@ -632,6 +679,7 @@ void app_init(App *app, uint32_t now_ms)
     queue_init(&app->player.queue, 0x2545F491u ^ now_ms);
     app->player.volume = 12;
     app->brightness = BRIGHTNESS_MAX;
+    app->eq = eq_defaults();
     app->now = now_ms;
     app->shown_second = UINT32_MAX;
     app->dirty = true;
@@ -663,7 +711,13 @@ void app_export(const App *app, SavedImage *image)
     image->repeat = (uint8_t)app->player.queue.repeat;
     image->shuffle = app->player.queue.shuffle ? 1 : 0;
     image->brightness = app->brightness;
-    image->eq_preset = app->eq_preset;
+    image->eq_marker = EQ_SAVED_MARKER;
+    image->eq_on = app->eq.on ? 1 : 0;
+    for (int band = 0; band < EQ_BANDS; band++) {
+        image->eq_bands[band][0] = app->eq.bands[band].frequency;
+        image->eq_bands[band][1] = (uint8_t)app->eq.bands[band].gain;
+        image->eq_bands[band][2] = app->eq.bands[band].q;
+    }
     if (app_has_player(app)) {
         image->resume_id = library_track_id(app_current_track(app));
         image->resume_ms = app->player.position_ms;
@@ -717,8 +771,16 @@ void app_import(App *app, const SavedImage *image)
         app->brightness = image->brightness;
     }
     device_set_brightness(app->brightness);
-    app->eq_preset = image->eq_preset < EQ_PRESET_COUNT ? image->eq_preset : 0;
-    audio_set_eq(app->eq_preset);
+    app->eq = eq_defaults();
+    if (image->eq_marker == EQ_SAVED_MARKER) {
+        app->eq.on = image->eq_on != 0;
+        for (int band = 0; band < EQ_BANDS; band++) {
+            app->eq.bands[band] = (EqBand){image->eq_bands[band][0], (int8_t)image->eq_bands[band][1],
+                                           image->eq_bands[band][2]};
+        }
+        app->eq = eq_sanitized(app->eq);
+    }
+    audio_set_eq(&app->eq);
     int tracks = library_track_count();
     int resume_track = -1;
     for (int track = 0; track < tracks && track < APP_MAX_TRACKS; track++) {

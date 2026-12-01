@@ -1,5 +1,6 @@
-"""Generates src/media/eq_tables.c: biquad coefficients (Q28) for every EQ preset at every output
-sample rate, from the RBJ audio EQ cookbook formulas.
+"""Generates src/media/eq_tables.c: the constants the parametric EQ needs to work out its filters
+on the player without floating point (sine and cosine of every band frequency at every output
+rate, gain and Q factors). The filter formulas are the RBJ audio EQ cookbook ones.
 
     python tools/make_eq_tables.py
 """
@@ -9,15 +10,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "src" / "media" / "eq_tables.c"
 RATES = [44100, 48000, 88200, 96000, 176400, 192000]
-BANDS = 3
-SCALE = 1 << 28
-PRESETS = [
-    ("Off", []),
-    ("Bass boost", [("low", 100, 6.0, 0.707)]),
-    ("Treble boost", [("high", 8000, 5.0, 0.707)]),
-    ("Vocal", [("low", 150, -2.0, 0.707), ("peak", 2500, 4.0, 1.0)]),
-    ("V-shape", [("low", 80, 5.0, 0.707), ("peak", 1000, -2.0, 0.8), ("high", 10000, 4.0, 0.707)]),
-]
+FREQUENCIES = [20, 25, 31, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000,
+               1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000]
+Q_TENTHS = [5, 7, 10, 14, 20, 30, 40]
+MAX_GAIN = 12
+KINDS = ["low", "peak", "peak", "peak", "high"]
+TRIG = 1 << 30
+UNIT = 1 << 24
+OUT = 1 << 28
 
 
 def biquad(kind, frequency, gain_db, q, rate):
@@ -48,32 +48,40 @@ def response_db(sections, frequency, rate):
     return 20 * math.log10(abs(total))
 
 
-def peak_gain_db(bands, rate):
-    sections = [biquad(*band, rate) for band in bands]
-    return max(response_db(sections, f, rate) for f in
-               [20 * 1.02 ** step for step in range(int(math.log(20000 / 20, 1.02)))])
+def headroom_db(gains):
+    positive = sorted((g for g in gains if g > 0), reverse=True)
+    return positive[0] + sum(positive[1:]) / 2 if positive else 0
+
+
+def table(kind, name, values, per_line=8):
+    lines = [f"const {kind} {name} = {{"]
+    for start in range(0, len(values), per_line):
+        lines.append("    " + ", ".join(str(v) for v in values[start:start + per_line]) + ",")
+    lines.append("};")
+    return "\n".join(lines)
 
 
 def main():
-    lines = ['#include "eq_tables.h"', "",
-             "const char *const EQ_PRESET_NAMES[EQ_PRESETS] = {" +
-             ", ".join(f'"{name}"' for name, _ in PRESETS) + "};", "",
-             "const uint32_t EQ_RATES[EQ_RATE_COUNT] = {" + ", ".join(map(str, RATES)) + "};", "",
-             "const EqPreset EQ_TABLE[EQ_PRESETS][EQ_RATE_COUNT] = {"]
-    for name, bands in PRESETS:
-        lines.append("    {")
-        for rate in RATES:
-            headroom = max(0.0, peak_gain_db(bands, rate)) if bands else 0.0
-            pregain = round(10 ** (-headroom / 20) * SCALE)
-            rows = []
-            for band in bands:
-                coefficients = biquad(*band, rate)
-                assert all(abs(c) < 8 for c in coefficients)
-                rows.append("{" + ", ".join(str(round(c * SCALE)) for c in coefficients) + "}")
-            lines.append(f"        {{{len(bands)}, {pregain}, {{{', '.join(rows) if rows else '{0}'}}}}},")
-        lines.append("    },")
-    lines.append("};")
-    OUTPUT.write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
+    gains = range(-MAX_GAIN, MAX_GAIN + 1)
+    sines = [round(math.sin(2 * math.pi * f / rate) * TRIG) for rate in RATES for f in FREQUENCIES]
+    versines = [round(2 * math.sin(math.pi * f / rate) ** 2 * (1 << 32))
+                for rate in RATES for f in FREQUENCIES]
+    parts = [
+        '#include "eq_tables.h"',
+        table("uint32_t", "EQ_RATES[EQ_RATE_COUNT]", RATES),
+        table("uint16_t", "EQ_FREQUENCY_HZ[EQ_FREQUENCY_COUNT]", FREQUENCIES),
+        table("uint8_t", "EQ_Q_TENTHS[EQ_Q_COUNT]", Q_TENTHS),
+        table("int32_t", "EQ_SINE[EQ_RATE_COUNT * EQ_FREQUENCY_COUNT]", sines, 6),
+        table("int64_t", "EQ_ONE_MINUS_COSINE[EQ_RATE_COUNT * EQ_FREQUENCY_COUNT]", versines, 6),
+        table("int32_t", "EQ_AMPLITUDE[2 * EQ_MAX_GAIN + 1]",
+              [round(10 ** (g / 40) * UNIT) for g in gains]),
+        table("int32_t", "EQ_ROOT_AMPLITUDE[2 * EQ_MAX_GAIN + 1]",
+              [round(10 ** (g / 80) * UNIT) for g in gains]),
+        table("int32_t", "EQ_HALF_INVERSE_Q[EQ_Q_COUNT]", [round(UNIT * 5 / q) for q in Q_TENTHS]),
+        table("int32_t", "EQ_ATTENUATION[EQ_MAX_HEADROOM + 1]",
+              [round(10 ** (-db / 20) * OUT) for db in range(0, 37)]),
+    ]
+    OUTPUT.write_text("\n\n".join(parts) + "\n", encoding="ascii", newline="\n")
     print(OUTPUT)
 
 

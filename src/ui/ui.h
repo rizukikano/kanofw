@@ -30,8 +30,7 @@ enum {
     UI_MAX_ITEMS = 1100,
     UI_MAX_LIST = 512,
     MARGIN = 12,
-    FOCUS_MARGIN = 16,
-    EQ_PRESET_COUNT = 5
+    FOCUS_MARGIN = 16
 };
 
 typedef enum ItemKind {
@@ -59,12 +58,15 @@ typedef enum Action {
 
 typedef enum Setting {
     SETTING_BRIGHTNESS,
-    SETTING_EQ,
+    SETTING_EQ_OPEN,
+    SETTING_EQ_POWER,
+    SETTING_EQ_RESET,
     SETTING_USB,
     SETTING_BT_OPEN,
     SETTING_BT_POWER,
     SETTING_BT_SCAN,
-    SETTING_BT_DEVICE = 100
+    SETTING_BT_DEVICE = 100,
+    SETTING_EQ_BAND = 200
 } Setting;
 
 typedef enum Control {

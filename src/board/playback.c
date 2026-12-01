@@ -72,7 +72,7 @@ static const char *worst_region;
 static uint32_t decode_ms;
 static uint32_t decoded_frames;
 static Eq eq;
-static int eq_preset;
+static EqSettings eq_settings;
 static uint32_t buffer_dropouts;
 static uint32_t fifo_dropouts;
 static int volume_level;
@@ -323,7 +323,7 @@ static bool open_track(int track)
     }
     format = (MediaFormat)entry->format;
     track_rate = rate;
-    eq_configure(&eq, eq_preset, rate);
+    eq_configure(&eq, &eq_settings, rate);
     return true;
 }
 
@@ -476,10 +476,10 @@ void playback_timing(uint32_t *gap_ms, const char **region, uint32_t *decode_per
     worst_gap_ms = 0;
 }
 
-void audio_set_eq(int preset)
+void audio_set_eq(const EqSettings *settings)
 {
-    eq_preset = preset;
-    eq_configure(&eq, preset, track_rate);
+    eq_settings = *settings;
+    eq_configure(&eq, &eq_settings, track_rate);
 }
 
 void playback_shutdown(void)

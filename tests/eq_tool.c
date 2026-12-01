@@ -16,10 +16,14 @@ static int32_t original[SAMPLES];
 
 int main(int argc, char **argv)
 {
-    if (argc != 7) {
+    if (argc != 7 + 3 * EQ_BANDS) {
         return 64;
     }
-    int preset = atoi(argv[1]);
+    EqSettings settings = {.on = atoi(argv[1]) != 0};
+    for (int band = 0; band < EQ_BANDS; band++) {
+        settings.bands[band] = (EqBand){(uint8_t)atoi(argv[7 + band * 3]), (int8_t)atoi(argv[8 + band * 3]),
+                                        (uint8_t)atoi(argv[9 + band * 3])};
+    }
     uint32_t rate = (uint32_t)strtoul(argv[2], NULL, 10);
     int bits = atoi(argv[3]);
     double frequency = atof(argv[4]);
@@ -33,7 +37,7 @@ int main(int argc, char **argv)
         right[index] = original[index];
     }
     static Eq eq;
-    eq_configure(&eq, preset, rate);
+    eq_configure(&eq, &settings, rate);
     for (int start = 0; start < SAMPLES; start += chunk) {
         int count = SAMPLES - start < chunk ? SAMPLES - start : chunk;
         eq_process(&eq, left + start, right + start, count, bits);

@@ -10,13 +10,18 @@ typedef struct EqHistory {
     int32_t x2;
     int32_t y1;
     int32_t y2;
+    int32_t remainder;
 } EqHistory;
 
 typedef struct Eq {
-    const EqPreset *preset;
-    EqHistory history[2][EQ_MAX_BANDS];
+    int bands;
+    int32_t pregain;
+    int32_t coefficients[EQ_BANDS][5];
+    EqHistory history[2][EQ_BANDS];
 } Eq;
 
-void eq_configure(Eq *eq, int preset, uint32_t sample_rate);
+EqSettings eq_defaults(void);
+EqSettings eq_sanitized(EqSettings settings);
+void eq_configure(Eq *eq, const EqSettings *settings, uint32_t sample_rate);
 void eq_reset(Eq *eq);
 void eq_process(Eq *eq, int32_t *left, int32_t *right, int count, int bits);

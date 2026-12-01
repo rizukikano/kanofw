@@ -20,7 +20,7 @@ enum {
     QUICK_PICKS = 6,
     SETTING_ROW = 56,
     INFO_ROW = 30,
-    EQ_ROW = 40,
+    EQ_BAND_ROW = 52,
     USB_ROW = 50,
     WIRELESS_ROW = 40
 };
@@ -353,25 +353,6 @@ static void brightness_row(Ui *ui, int y)
     }
 }
 
-static void eq_row(Ui *ui, int y)
-{
-    static const char *const NAMES[EQ_PRESET_COUNT] = {"Off", "Bass boost", "Treble boost",
-                                                       "Vocal", "V-shape"};
-    Rect screen;
-    bool focused;
-    Rect rect = {MARGIN, y, SCREEN_W - 2 * MARGIN, EQ_ROW};
-    if (!ui_item(ui, rect, -1, ITEM_SETTING, SETTING_EQ, &screen, &focused)) {
-        return;
-    }
-    if (focused) {
-        gfx_round_rect(ui->canvas, screen, 10, COLOR_ROW_FOCUS);
-    }
-    gfx_text(ui->canvas, &FONT_TITLE, screen.x + 10, screen.y + 10, "Equalizer", COLOR_TEXT, 0);
-    gfx_text_right(ui->canvas, &FONT_BODY, screen.x + screen.w - 10, screen.y + 12,
-                   NAMES[ui->app->eq_preset % EQ_PRESET_COUNT],
-                   ui->app->eq_preset != 0 ? COLOR_ACCENT : COLOR_TEXT_2);
-}
-
 static void usb_row(Ui *ui, int y)
 {
     Rect screen;
@@ -438,6 +419,72 @@ static void bluetooth_settings_row(Ui *ui, int y)
                  state == WIRELESS_CONNECTED ? COLOR_ACCENT : COLOR_TEXT_2);
 }
 
+static void eq_value(Ui *ui, int right, int y, const char *text, bool editing)
+{
+    if (editing) {
+        int width = gfx_text_width(&FONT_BODY, text) + 10;
+        gfx_round_rect(ui->canvas, (Rect){right - width + 5, y - 2, width, FONT_BODY.line_height + 4},
+                       6, COLOR_ACCENT);
+    }
+    gfx_text_right(ui->canvas, &FONT_BODY, right, y, text, editing ? COLOR_TEXT : COLOR_TEXT_2);
+}
+
+static void eq_band_row(Ui *ui, int y, int band)
+{
+    static const char *const KINDS[EQ_BANDS] = {"Low shelf", "Peak", "Peak", "Peak", "High shelf"};
+    Rect screen;
+    bool focused;
+    Rect rect = {MARGIN, y, SCREEN_W - 2 * MARGIN, EQ_BAND_ROW};
+    if (!ui_item(ui, rect, -1, ITEM_SETTING, SETTING_EQ_BAND + band, &screen, &focused)) {
+        return;
+    }
+    const App *app = ui->app;
+    int field = focused && app->eq_band == band ? app->eq_field : 0;
+    if (focused) {
+        gfx_round_rect(ui->canvas, screen, 10, COLOR_ROW_FOCUS);
+    }
+    EqBand entry = app->eq.bands[band];
+    char text[16];
+    text_format(text, sizeof text, "%u  %s", (unsigned)(band + 1), KINDS[band]);
+    gfx_text(ui->canvas, &FONT_LABEL, screen.x + 10, screen.y + 6, text, COLOR_TEXT_2, 0);
+    int line = screen.y + 26;
+    unsigned hertz = EQ_FREQUENCY_HZ[entry.frequency];
+    if (hertz >= 1000) {
+        text_format(text, sizeof text, hertz % 1000 != 0 ? "%u.%u kHz" : "%u kHz", hertz / 1000,
+                    hertz % 1000 / 100);
+    } else {
+        text_format(text, sizeof text, "%u Hz", hertz);
+    }
+    eq_value(ui, screen.x + 84, line, text, field == 1);
+    text_format(text, sizeof text, "%s%u dB", entry.gain > 0 ? "+" : entry.gain < 0 ? "-" : "",
+                (unsigned)(entry.gain < 0 ? -entry.gain : entry.gain));
+    eq_value(ui, screen.x + 146, line, text, field == 2);
+    text_format(text, sizeof text, "Q %u.%u", (unsigned)(EQ_Q_TENTHS[entry.q] / 10),
+                (unsigned)(EQ_Q_TENTHS[entry.q] % 10));
+    eq_value(ui, screen.x + screen.w - 10, line, text, field == 3);
+}
+
+static void build_eq(Ui *ui)
+{
+    int y = 6;
+    Rect screen;
+    if (ui_deco(ui, (Rect){MARGIN, y, SCREEN_W - 2 * MARGIN, FONT_DISPLAY.line_height}, -1,
+                &screen)) {
+        gfx_text(ui->canvas, &FONT_DISPLAY, screen.x, screen.y, "Equalizer", COLOR_TEXT, screen.w);
+    }
+    y += FONT_DISPLAY.line_height + 10;
+    bool on = ui->app->eq.on;
+    wireless_row(ui, y, SETTING_EQ_POWER, "Parametric EQ", on ? "On" : "Off",
+                 on ? COLOR_ACCENT : COLOR_TEXT_2);
+    y += WIRELESS_ROW + 4;
+    for (int band = 0; band < EQ_BANDS; band++) {
+        eq_band_row(ui, y, band);
+        y += EQ_BAND_ROW + 2;
+    }
+    wireless_row(ui, y + 4, SETTING_EQ_RESET, "Reset all bands", "", COLOR_TEXT_2);
+    bottom_padding(ui, y + 4 + WIRELESS_ROW + 8);
+}
+
 static void build_bluetooth(Ui *ui)
 {
     int y = 6;
@@ -501,8 +548,9 @@ static void build_settings(Ui *ui)
     int y = 8;
     brightness_row(ui, y);
     y += SETTING_ROW + 6;
-    eq_row(ui, y);
-    y += EQ_ROW + 6;
+    wireless_row(ui, y, SETTING_EQ_OPEN, "Equalizer", ui->app->eq.on ? "On" : "Off",
+                 ui->app->eq.on ? COLOR_ACCENT : COLOR_TEXT_2);
+    y += WIRELESS_ROW + 6;
     bluetooth_settings_row(ui, y);
     y += WIRELESS_ROW + 6;
     usb_row(ui, y);
@@ -557,6 +605,9 @@ void screen_build(Ui *ui)
         break;
     case VIEW_BLUETOOTH:
         build_bluetooth(ui);
+        break;
+    case VIEW_EQ:
+        build_eq(ui);
         break;
     default:
         break;

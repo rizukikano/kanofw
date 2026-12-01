@@ -41,7 +41,9 @@ SCENARIOS = [
     ["w:7", "ok", "shot:20_cjk_album", "w:5", "shot:23_cjk_tracks", "w:1", "ok", "hold",
      "shot:21_cjk_player"],
     ["back", "w:2", "ok", "w:1", "ok", "w:3", "shot:22_cjk_artists"],
-    ["back", "w:3", "ok", "shot:24_settings", "ok", "w:-4", "shot:25_settings_adjust", "ok", "w:1", "ok", "shot:26_settings_eq"],
+    ["back", "w:3", "ok", "shot:24_settings", "ok", "w:-4", "shot:25_settings_adjust"],
+    ["back", "w:3", "ok", "w:1", "ok", "ok", "w:2", "ok", "ok", "w:5", "shot:26_equalizer", "ok", "w:-3",
+     "shot:29_equalizer_q"],
     ["back", "w:3", "ok", "w:2", "ok", "shot:27_bluetooth", "w:3", "shot:28_bluetooth_devices"],
 ]
 
@@ -50,7 +52,7 @@ def compile_tool():
     BUILD.mkdir(exist_ok=True)
     subprocess.run([sys.executable, "-m", "ziglang", "cc", "-std=c11", "-O1", "-Wall", "-Wextra",
                     "-Werror", "-fsanitize=undefined", "-fno-sanitize-trap=all",
-                    f"-I{ROOT / 'src' / 'ui'}", f"-I{ROOT / 'src' / 'fs'}", "-o", str(TOOL), str(ROOT / "tests" / "ui_host.c"), str(ROOT / "tests" / "library_sample.c"), str(ROOT / "tests" / "audio_sim.c"),
+                    f"-I{ROOT / 'src' / 'ui'}", f"-I{ROOT / 'src' / 'fs'}", f"-I{ROOT / 'src' / 'media'}", "-o", str(TOOL), str(ROOT / "tests" / "ui_host.c"), str(ROOT / "tests" / "library_sample.c"), str(ROOT / "tests" / "audio_sim.c"), str(ROOT / "src" / "media" / "eq_tables.c"), str(ROOT / "src" / "media" / "eq.c"),
                     *map(str, UI_SOURCES)], check=True)
 
 

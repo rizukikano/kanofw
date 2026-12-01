@@ -39,7 +39,10 @@ typedef struct SavedImage {
     uint8_t device_count;
     uint8_t spare_words[2];
     SavedDevice devices[SAVE_MAX_DEVICES];
-    uint8_t reserved[40];
+    uint8_t eq_marker;
+    uint8_t eq_on;
+    uint8_t eq_bands[5][3];
+    uint8_t reserved[23];
 } SavedImage;
 
 typedef struct SaveDevice {

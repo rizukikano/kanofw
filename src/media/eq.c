@@ -10,7 +10,9 @@ static int32_t filter(const int32_t *c, EqHistory *h, int32_t x)
 {
     int64_t sum = (int64_t)c[0] * x + (int64_t)c[1] * h->x1 + (int64_t)c[2] * h->x2 -
                   (int64_t)c[3] * h->y1 - (int64_t)c[4] * h->y2;
+    sum += h->remainder;
     int64_t y = sum >> EQ_COEFFICIENT_SHIFT;
+    h->remainder = (int32_t)(sum & (((int64_t)1 << EQ_COEFFICIENT_SHIFT) - 1));
     int32_t result = y > INT32_MAX / 4 ? INT32_MAX / 4 : y < -(INT32_MAX / 4) ? -(INT32_MAX / 4)
                                                                               : (int32_t)y;
     h->x2 = h->x1;
@@ -23,27 +25,129 @@ static int32_t filter(const int32_t *c, EqHistory *h, int32_t x)
 void eq_reset(Eq *eq)
 {
     for (int channel = 0; channel < 2; channel++) {
-        for (int band = 0; band < EQ_MAX_BANDS; band++) {
-            eq->history[channel][band] = (EqHistory){0, 0, 0, 0};
+        for (int band = 0; band < EQ_BANDS; band++) {
+            eq->history[channel][band] = (EqHistory){0, 0, 0, 0, 0};
         }
     }
 }
 
-void eq_configure(Eq *eq, int preset, uint32_t sample_rate)
+EqSettings eq_defaults(void)
 {
-    eq->preset = NULL;
-    eq_reset(eq);
-    if (preset <= 0 || preset >= EQ_PRESETS) {
-        return;
+    static const uint8_t FREQUENCIES[EQ_BANDS] = {7, 13, 17, 23, 27};
+    EqSettings settings = {.on = false};
+    for (int band = 0; band < EQ_BANDS; band++) {
+        settings.bands[band] = (EqBand){FREQUENCIES[band], 0, band == 0 || band == EQ_BANDS - 1 ? 1 : 2};
     }
+    return settings;
+}
+
+EqSettings eq_sanitized(EqSettings settings)
+{
+    EqSettings defaults = eq_defaults();
+    for (int band = 0; band < EQ_BANDS; band++) {
+        EqBand *entry = &settings.bands[band];
+        if (entry->frequency >= EQ_FREQUENCY_COUNT || entry->q >= EQ_Q_COUNT ||
+            entry->gain < -EQ_MAX_GAIN || entry->gain > EQ_MAX_GAIN) {
+            *entry = defaults.bands[band];
+        }
+    }
+    return settings;
+}
+
+static int64_t times(int64_t a, int64_t b, int shift)
+{
+    return (a * b) >> shift;
+}
+
+static void design(int32_t *out, int band, EqBand entry, int rate_index)
+{
+    enum {
+        GAIN_SHIFT = 24,
+        UNIT_SHIFT = 32
+    };
+    int64_t one = (int64_t)1 << UNIT_SHIFT;
+    int position = rate_index * EQ_FREQUENCY_COUNT + entry.frequency;
+    int64_t k = EQ_ONE_MINUS_COSINE[position];
+    int64_t alpha = times(EQ_SINE[position], EQ_HALF_INVERSE_Q[entry.q], 30 + GAIN_SHIFT - UNIT_SHIFT);
+    int64_t a = EQ_AMPLITUDE[EQ_MAX_GAIN + entry.gain];
+    int64_t numerator[3];
+    int64_t denominator[3];
+    if (band != 0 && band != EQ_BANDS - 1) {
+        int64_t boosted = times(alpha, a, GAIN_SHIFT);
+        int64_t cut = times(alpha, EQ_AMPLITUDE[EQ_MAX_GAIN - entry.gain], GAIN_SHIFT);
+        numerator[0] = one + boosted;
+        numerator[1] = 2 * (k - one);
+        numerator[2] = one - boosted;
+        denominator[0] = one + cut;
+        denominator[1] = numerator[1];
+        denominator[2] = one - cut;
+    } else {
+        int64_t root = 2 * times(alpha, EQ_ROOT_AMPLITUDE[EQ_MAX_GAIN + entry.gain], GAIN_SHIFT);
+        int64_t wide_a = a << (UNIT_SHIFT - GAIN_SHIFT);
+        int64_t plus_k = times(k, a, GAIN_SHIFT) + k;
+        int64_t minus_k = times(k, a, GAIN_SHIFT) - k;
+        int64_t near_two = 2 * one + minus_k;
+        int64_t near_two_a = 2 * wide_a - minus_k;
+        int64_t edge = plus_k - 2 * one;
+        int64_t edge_a = 2 * wide_a - plus_k;
+        bool low = band == 0;
+        int64_t top = low ? near_two : near_two_a;
+        int64_t bottom = low ? near_two_a : near_two;
+        numerator[0] = times(top + root, a, GAIN_SHIFT);
+        numerator[1] = 2 * times(low ? edge : -edge_a, a, GAIN_SHIFT);
+        numerator[2] = times(top - root, a, GAIN_SHIFT);
+        denominator[0] = bottom + root;
+        denominator[1] = 2 * (low ? -edge_a : edge);
+        denominator[2] = bottom - root;
+    }
+    int64_t scale = denominator[0] >> 2;
+    int64_t lift = (int64_t)1 << (EQ_COEFFICIENT_SHIFT - 2);
+    out[0] = (int32_t)(numerator[0] * lift / scale);
+    out[1] = (int32_t)(numerator[1] * lift / scale);
+    out[2] = (int32_t)(numerator[2] * lift / scale);
+    out[3] = (int32_t)(denominator[1] * lift / scale);
+    out[4] = (int32_t)(denominator[2] * lift / scale);
+}
+
+static int headroom_for(const EqSettings *settings)
+{
+    int largest = 0;
+    int total = 0;
+    for (int band = 0; band < EQ_BANDS; band++) {
+        int gain = settings->bands[band].gain;
+        if (gain > 0) {
+            total += gain;
+            largest = gain > largest ? gain : largest;
+        }
+    }
+    int headroom = largest + (total - largest + 1) / 2;
+    return headroom > EQ_MAX_HEADROOM ? EQ_MAX_HEADROOM : headroom;
+}
+
+void eq_configure(Eq *eq, const EqSettings *settings, uint32_t sample_rate)
+{
+    eq->bands = 0;
+    eq_reset(eq);
+    int rate_index = -1;
     for (int index = 0; index < EQ_RATE_COUNT; index++) {
         if (EQ_RATES[index] == sample_rate) {
-            eq->preset = &EQ_TABLE[preset][index];
+            rate_index = index;
         }
     }
+    if (settings == NULL || !settings->on || rate_index < 0) {
+        return;
+    }
+    EqSettings clean = eq_sanitized(*settings);
+    for (int band = 0; band < EQ_BANDS; band++) {
+        if (clean.bands[band].gain != 0 &&
+            EQ_FREQUENCY_HZ[clean.bands[band].frequency] * 2u < sample_rate) {
+            design(eq->coefficients[eq->bands++], band, clean.bands[band], rate_index);
+        }
+    }
+    eq->pregain = EQ_ATTENUATION[headroom_for(&clean)];
 }
 
-static void process_channel(const EqPreset *preset, EqHistory *history, int32_t *samples,
+static void process_channel(const Eq *preset, EqHistory *history, int32_t *samples,
                             int count, int32_t limit, int headroom)
 {
     int32_t half = headroom > 0 ? 1 << (headroom - 1) : 0;
@@ -60,11 +164,11 @@ static void process_channel(const EqPreset *preset, EqHistory *history, int32_t 
 
 void eq_process(Eq *eq, int32_t *left, int32_t *right, int count, int bits)
 {
-    if (eq->preset == NULL || bits < 8 || bits > 24) {
+    if (eq->bands == 0 || bits < 8 || bits > 24) {
         return;
     }
     int32_t limit = (int32_t)((1u << (bits - 1)) - 1);
     int headroom = INTERNAL_BITS - bits;
-    process_channel(eq->preset, eq->history[0], left, count, limit, headroom);
-    process_channel(eq->preset, eq->history[1], right, count, limit, headroom);
+    process_channel(eq, eq->history[0], left, count, limit, headroom);
+    process_channel(eq, eq->history[1], right, count, limit, headroom);
 }

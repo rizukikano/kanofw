@@ -58,9 +58,9 @@ void device_set_brightness(int level)
     (void)level;
 }
 
-void audio_set_eq(int preset)
+void audio_set_eq(const EqSettings *settings)
 {
-    (void)preset;
+    (void)settings;
 }
 
 #include "wireless.h"

@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "gfx.h"
+#include "eq_tables.h"
 #include "queue.h"
 #include "save_file.h"
 
@@ -33,6 +34,7 @@ typedef enum ViewKind {
     VIEW_TRACKS,
     VIEW_SETTINGS,
     VIEW_BLUETOOTH,
+    VIEW_EQ,
     VIEW_PLAYER
 } ViewKind;
 
@@ -71,7 +73,9 @@ typedef struct App {
     bool scrubbing;
     bool adjusting;
     uint8_t brightness;
-    uint8_t eq_preset;
+    EqSettings eq;
+    uint8_t eq_field;
+    uint8_t eq_band;
     Player player;
     uint8_t liked[APP_MAX_TRACKS / 8];
     uint16_t history[APP_HISTORY];
