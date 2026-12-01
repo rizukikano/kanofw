@@ -164,13 +164,22 @@ album value; each falls back to the other when only one is present, and songs wi
 unchanged. Boosts are capped at +3 dB, because the peak tags are not read and a larger boost could
 clip; cuts go down to -24 dB.
 
+## Headphone gain
+
+Settings → **Headphone gain**: Low (the default) or High. High drives the headphone amplifier harder
+for headphones that need more power; it takes effect at once, also during playback. Turn the volume
+down before switching to High. The Neo has one headphone output, so there is no output setting.
+
 ## Diagnostics and stopwatch
 
 Settings → **Diagnostics and stopwatch**. The stopwatch starts and stops with a tap on its top row
 and resets with the row under it. Below it: uptime, battery voltage, name memory left and firmware
 version, then the audio path: output format, decode load (time spent decoding as a share of the
-audio played), the longest gap between service calls since the screen opened and the part of the
-program that caused it, and buffer / FIFO dropouts. The **Core 1** row starts a tiny test program on the second CPU core, measures how fast it counts for 0.1 s, stops it again and shows the result ("Runs, N M loops/s", or why it failed); this is the first step towards decoding on that core.
+audio played, with the share spent reading the card in brackets), the CPU clock, the longest gap
+between service calls since the screen opened and the part of the program that caused it, and buffer
+/ FIFO dropouts. **Memory speed** times reads from the main memory and from the second core's memory.
+The **Core 1** row starts a tiny test program on the second CPU core, shows how fast it counts,
+waits for it to sleep and checks that its memory can be read again.
 
 ## Playlists
 

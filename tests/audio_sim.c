@@ -88,6 +88,11 @@ void audio_set_replay_mode(int mode)
     (void)mode;
 }
 
+void audio_set_high_gain(bool high)
+{
+    (void)high;
+}
+
 void audio_set_eq(const EqSettings *settings)
 {
     (void)settings;

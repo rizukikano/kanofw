@@ -310,6 +310,11 @@ void dac_set_volume_value(uint8_t value)
     write_register(0x090002, value);
 }
 
+void dac_set_gain(bool high)
+{
+    write_register(0x080000, high ? 0x31 : 0x10);
+}
+
 uint8_t dac_volume_for_level(uint8_t level)
 {
     if (level == 0) {

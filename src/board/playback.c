@@ -105,6 +105,7 @@ static bool streaming;
 static uint32_t bluetooth_gain;
 static uint32_t replay_factor;
 static int replay_mode;
+static bool high_gain;
 static uint8_t replay_flags;
 static int16_t replay_track_cb;
 static int16_t replay_album_cb;
@@ -355,6 +356,7 @@ static bool open_output(uint32_t rate)
     i2s_start_dma();
     i2s_take_underrun();
     dac_output_on();
+    dac_set_gain(high_gain);
     applied_volume = DAC_MUTED;
     return true;
 }
@@ -654,6 +656,14 @@ void audio_stats(AudioStats *stats)
                     &stats->bits);
     stats->card_percent = card_percent;
     stats->cpu_mhz = timing_core_mhz();
+}
+
+void audio_set_high_gain(bool high)
+{
+    high_gain = high;
+    if (output_up) {
+        dac_set_gain(high);
+    }
 }
 
 void audio_set_replay_mode(int mode)

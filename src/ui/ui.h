@@ -88,6 +88,7 @@ typedef enum Setting {
     SETTING_CORE1_TEST,
     SETTING_MEMORY_TEST,
     SETTING_REPLAY_GAIN,
+    SETTING_GAIN,
     SETTING_BT_DEVICE = 100,
     SETTING_EQ_BAND = 200
 } Setting;

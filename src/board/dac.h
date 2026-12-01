@@ -19,6 +19,7 @@ DacStatus dac_start(uint32_t sample_rate);
 void dac_stop(void);
 void dac_output_on(void);
 void dac_set_volume_value(uint8_t value);
+void dac_set_gain(bool high);
 uint8_t dac_volume_for_level(uint8_t level);
 uint8_t dac_device_id(void);
 bool i2s_fifo_has_room(void);

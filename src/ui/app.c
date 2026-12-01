@@ -727,6 +727,10 @@ static void activate(App *app, const Item *item)
             app->replay_mode = (uint8_t)((app->replay_mode + 1) % REPLAY_MODES);
             audio_set_replay_mode(app->replay_mode);
             app->save_wanted = true;
+        } else if (item->value == SETTING_GAIN) {
+            app->high_gain = !app->high_gain;
+            audio_set_high_gain(app->high_gain);
+            app->save_wanted = true;
         } else if (item->value == SETTING_START_SCREEN) {
             app->start_screen = (uint8_t)((app->start_screen + 1) % START_SCREENS);
             app->save_wanted = true;
@@ -1110,6 +1114,7 @@ void app_export(const App *app, SavedImage *image)
     image->power_marker = POWER_SAVED_MARKER;
     image->start_screen = app->start_screen;
     image->replay_mode = app->replay_mode;
+    image->high_gain = app->high_gain;
     image->screen_timeout = app->screen_timeout;
     image->auto_off = app->auto_off;
     image->pause_on_unplug = app->pause_on_unplug ? 1 : 0;
@@ -1192,6 +1197,8 @@ void app_import(App *app, const SavedImage *image)
         app->start_screen = image->start_screen < START_SCREENS ? image->start_screen : 0;
         app->replay_mode = image->replay_mode < REPLAY_MODES ? image->replay_mode : 0;
         audio_set_replay_mode(app->replay_mode);
+        app->high_gain = image->high_gain == 1;
+        audio_set_high_gain(app->high_gain);
     }
     memcpy(app->eq_slots, image->presets, sizeof app->eq_slots);
     app->eq = eq_defaults();

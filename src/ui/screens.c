@@ -769,6 +769,9 @@ static void build_settings(Ui *ui)
     wireless_row(ui, y, SETTING_REPLAY_GAIN, "Volume levelling", REPLAY_NAMES[ui->app->replay_mode],
                  ui->app->replay_mode != 0 ? COLOR_TEXT : COLOR_TEXT_2);
     y += WIRELESS_ROW + 6;
+    wireless_row(ui, y, SETTING_GAIN, "Headphone gain", ui->app->high_gain ? "High" : "Low",
+                 ui->app->high_gain ? COLOR_TEXT : COLOR_TEXT_2);
+    y += WIRELESS_ROW + 6;
     wireless_row(ui, y, SETTING_START_SCREEN, "Open on", START_NAMES[ui->app->start_screen],
                  COLOR_TEXT);
     y += WIRELESS_ROW + 6;

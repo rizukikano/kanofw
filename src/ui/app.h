@@ -124,6 +124,7 @@ typedef struct App {
     uint32_t gap_worst_ms;
     const char *gap_worst_region;
     uint8_t replay_mode;
+    uint8_t high_gain;
     uint32_t sleep_deadline;
     int8_t unlock_steps;
     bool letter_mode;
