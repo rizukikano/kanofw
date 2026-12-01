@@ -2,8 +2,7 @@ ENTRY(core1_reset)
 
 MEMORY
 {
-    CORE1_CODE (rx) : ORIGIN = 0x0105C000, LENGTH = 0x3000
-    CORE1_DATA (rw) : ORIGIN = 0x01003100, LENGTH = 0x0700
+    DECODER (rwx) : ORIGIN = 0x0105BE00, LENGTH = 0x4100
 }
 
 SECTIONS
@@ -14,13 +13,16 @@ SECTIONS
         *(.text .text.*)
         *(.rodata .rodata.*)
         . = ALIGN(4);
-    } > CORE1_CODE
+    } > DECODER
 
     .bss (NOLOAD) :
     {
+        core1_bss_start = .;
         *(.bss .bss.*)
         *(COMMON)
-    } > CORE1_DATA
+        . = ALIGN(4);
+        core1_bss_end = .;
+    } > DECODER
 
     /DISCARD/ :
     {
@@ -31,4 +33,4 @@ SECTIONS
     }
 }
 
-ASSERT(SIZEOF(.bss) == 0, "core 1 probe keeps no state outside the shared block")
+ASSERT(core1_bss_end + 0x800 <= 0x0105FF00, "core 1 decoder needs 2 KB of stack below the control block")

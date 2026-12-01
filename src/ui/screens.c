@@ -709,16 +709,8 @@ static void build_diagnostics(Ui *ui)
     text_format(text, sizeof text, "kanofw V%u", (unsigned)FIRMWARE_VERSION);
     info_row(ui, y, "Firmware", text);
     y += INFO_ROW + 8;
-    wireless_row(ui, y, SETTING_CORE1_TEST, "Core 1",
-                 app->core1_text[0] != '\0' ? app->core1_text : "Tap to run", COLOR_TEXT_2);
-    y += WIRELESS_ROW;
-    wireless_row(ui, y, SETTING_MEMORY_TEST, "Memory speed", "Tap to run", COLOR_TEXT_2);
-    y += WIRELESS_ROW;
-    if (app->memory_text[0] != '\0') {
-        info_row(ui, y, "", app->memory_text);
-        y += INFO_ROW;
-    }
-    y += 8;
+    info_row(ui, y, "Core 1", device_core1_status());
+    y += INFO_ROW + 8;
     ui_section(ui, y, "Audio");
     y += SECTION_GAP;
     const AudioStats *audio = &app->diagnostics;
@@ -729,8 +721,8 @@ static void build_diagnostics(Ui *ui)
     }
     info_row(ui, y, "Output", text);
     y += INFO_ROW;
-    text_format(text, sizeof text, "%u%% (card %u%%)", (unsigned)audio->decode_percent,
-                (unsigned)audio->card_percent);
+    text_format(text, sizeof text, "%u%% (card %u%%)%s", (unsigned)audio->decode_percent,
+                (unsigned)audio->card_percent, audio->core1 ? " core 1" : "");
     info_row(ui, y, "Decode load", text);
     y += INFO_ROW;
     text_format(text, sizeof text, "%u MHz", (unsigned)audio->cpu_mhz);

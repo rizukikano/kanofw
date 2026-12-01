@@ -15,6 +15,7 @@ typedef struct AudioStats {
     uint32_t cpu_mhz;
     uint32_t rate;
     uint32_t bits;
+    bool core1;
 } AudioStats;
 
 void audio_stats(AudioStats *stats);

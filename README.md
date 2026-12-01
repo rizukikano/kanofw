@@ -70,6 +70,7 @@ accepts DAP Neo images (1,048,580 bytes, `Rockchip`/`RKnanoFW` header). Go back 
 
 - Music: FLAC, MP3, WAV or M4A (Apple Lossless, AAC) anywhere on a FAT16, FAT32 or exFAT card, up to 8 folders deep.
 - Extra characters: copy the single file `out\sdcard\extra.fnt` (4.5 MB) to the root of the card (`kanofw\extra.fnt` also works). It adds Japanese, Chinese, Korean, Cyrillic, Greek and Latin Extended. Without it those characters show as `?`. Rebuild it with `python tools\make_extra_font.py` (Roboto, Apache-2.0; Noto Sans CJK JP, OFL-1.1).
+- Second-core FLAC decoder: copy `out\sdcard\kanofw.c1` (6 KB) to the root of the card (`kanofw\kanofw.c1` also works). With it, FLAC is decoded on the second CPU core while the first one runs the screen; without it, or if the file belongs to another protocol version, FLAC is decoded on the first core as before. Copy it again whenever a release notes a new protocol.
 
 ## Checks on the PC
 
@@ -105,6 +106,7 @@ Run them with `..\toolchains\.venv\Scripts\python.exe`.
 | Code and vectors | `0x03050000` | `0x38000` max: images whose code ends above `0x03088000` do not boot (V185-V187); standalone image only; the stock slot holds `0x29C14`) |
 | Library names (`.high_ram`) | `0x0308E000` | 64 KB: album, artist and genre names. Song titles live in `kanofw.lib` |
 | Stack top | `0x03004000` | grows down |
+| Core 1 RAM (`0x01000000`) | `0x01000000` | 384 KB: start-up words for core 1 (16 KB area), covers, playback buffers, library index, then the core 1 FLAC decoder at `0x0105BE00` and its control block at `0x0105FF00` |
 
 Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
 
@@ -173,13 +175,22 @@ down before switching to High. The Neo has one headphone output, so there is no 
 ## Diagnostics and stopwatch
 
 Settings → **Diagnostics and stopwatch**. The stopwatch starts and stops with a tap on its top row
-and resets with the row under it. Below it: uptime, battery voltage, name memory left and firmware
-version, then the audio path: output format, decode load (time spent decoding as a share of the
-audio played, with the share spent reading the card in brackets), the CPU clock, the longest gap
-between service calls since the screen opened and the part of the program that caused it, and buffer
-/ FIFO dropouts. **Memory speed** times reads from the main memory and from the second core's memory.
-The **Core 1** row starts a tiny test program on the second CPU core, shows how fast it counts,
-waits for it to sleep and checks that its memory can be read again.
+and resets with the row under it. Below it: uptime, battery voltage, name memory left, firmware
+version and the state of the second-core decoder (ready, file missing, wrong version, stopped
+answering), then the audio path: output format, decode load (time spent decoding as a share of the
+audio played, with the share spent reading the card in brackets, and "core 1" when the second core
+did the decoding), the CPU clock, the longest gap between service calls since the screen opened and
+the part of the program that caused it, and buffer / FIFO dropouts.
+
+## FLAC on the second core
+
+With `kanofw.c1` on the card, the first core loads it at start-up into the end of core 1's RAM. For
+each FLAC song it restarts core 1, which opens the file and decodes one block at a time into the
+playback buffers while the first core keeps drawing the screen. Core 1 cannot reach the card, so it
+asks for file data through the control block and the first core reads it straight into core 1's
+input buffer. Core 1 runs at 100 MHz, half the first core's speed. If core 1 stops answering for 2 s,
+the first core reopens the file and carries on decoding itself. ALAC, AAC, MP3 and WAV stay on the
+first core.
 
 ## Playlists
 

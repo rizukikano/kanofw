@@ -28,29 +28,19 @@ def find_gcc():
     return Path("arm-none-eabi-gcc")
 
 
-def build_core1(gcc):
-    elf = BUILD / "core1.elf"
-    binary = BUILD / "core1.bin"
-    subprocess.run([str(gcc), *FLAGS, "-Os", "-nostdlib", "-Wl,--gc-sections",
-                    f"-Wl,-T,{ROOT / 'src' / 'core1' / 'core1.ld'}", f"-I{ROOT / 'src' / 'core1'}",
-                    "-o", str(elf), str(ROOT / "src" / "core1" / "probe.c")], check=True)
+def build_core1_decoder(gcc):
+    elf = BUILD / "core1_decoder.elf"
+    target = OUT / "sdcard" / "kanofw.c1"
+    subprocess.run([str(gcc), *FLAGS, "-O2", "-nostdlib", "-ffreestanding", "-fno-builtin",
+                    "-Wl,--gc-sections", "-Wl,--no-warn-rwx-segments",
+                    f"-Wl,-T,{ROOT / 'src' / 'core1' / 'decoder.ld'}",
+                    f"-I{ROOT / 'src' / 'core1'}", f"-I{ROOT / 'src' / 'media'}", "-o", str(elf),
+                    str(ROOT / "src" / "core1" / "decoder.c"), str(ROOT / "src" / "media" / "flac.c"),
+                    "-lgcc"], check=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([str(gcc.with_name("arm-none-eabi-objcopy.exe")), "-O", "binary", str(elf),
-                    str(binary)], check=True)
-    data = binary.read_bytes()
-    data += bytes(-len(data) % 4)
-    words = [int.from_bytes(data[index:index + 4], "little") for index in range(0, len(data), 4)]
-    generated = BUILD / "generated"
-    generated.mkdir(exist_ok=True)
-    (generated / "core1_image.h").write_text(
-        "#pragma once\n\n#include <stdint.h>\n\n"
-        f"#define CORE1_IMAGE_BYTES {len(data)}u\n\n"
-        "extern const uint32_t CORE1_IMAGE[CORE1_IMAGE_BYTES / 4];\n")
-    rows = ",\n".join("    " + ", ".join(f"0x{word:08X}u" for word in words[index:index + 6])
-                      for index in range(0, len(words), 6))
-    (generated / "core1_image.c").write_text(
-        '#include "core1_image.h"\n\nconst uint32_t CORE1_IMAGE[CORE1_IMAGE_BYTES / 4] = {\n'
-        + rows + "\n};\n")
-    return generated / "core1_image.c"
+                    str(target)], check=True)
+    return target
 
 
 def main():
@@ -63,7 +53,7 @@ def main():
     BUILD.mkdir(exist_ok=True)
     elf = BUILD / "kanofw.elf"
     sources = sorted(path for name in SOURCE_DIRS for path in (ROOT / "src" / name).glob("*.c"))
-    sources.append(build_core1(gcc))
+    build_core1_decoder(gcc)
     includes = [f"-I{ROOT / 'src' / name}" for name in SOURCE_DIRS]
     includes += [f"-I{ROOT / 'src' / 'core1'}", f"-I{BUILD / 'generated'}"]
     objects = []

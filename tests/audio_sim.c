@@ -57,20 +57,9 @@ BatteryState device_battery(void)
                           .millivolts = 3940};
 }
 
-void device_core1_test(char *text, int capacity)
+const char *device_core1_status(void)
 {
-    const char *result = "Runs, 33.3 M loops/s";
-    for (int index = 0; index < capacity; index++) {
-        text[index] = result[index];
-        if (result[index] == 0) {
-            break;
-        }
-    }
-}
-
-void device_memory_test(char *text, int capacity)
-{
-    device_core1_test(text, capacity);
+    return "FLAC decoder ready";
 }
 
 void device_set_brightness(int level)
@@ -80,7 +69,7 @@ void device_set_brightness(int level)
 
 void audio_stats(AudioStats *stats)
 {
-    *stats = (AudioStats){2, 0, 14, "draw", 37, 9, 200, 44100, 16};
+    *stats = (AudioStats){2, 0, 14, "draw", 37, 9, 200, 44100, 16, true};
 }
 
 void audio_set_replay_mode(int mode)

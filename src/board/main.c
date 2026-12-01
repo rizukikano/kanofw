@@ -3,7 +3,7 @@
 
 #include "app.h"
 #include "board.h"
-#include "core1_shared.h"
+#include "core1.h"
 #include "covers.h"
 #include "extra_ram.h"
 #include "playback.h"
@@ -343,6 +343,7 @@ static void load_library(void)
     lcd_fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0);
     lcd_draw_text(66, 120, "Loading music...", 0xFFFF, 0);
     lcd_backlight(true);
+    bool core1_room = false;
     if (extra_ram_enable()) {
         uintptr_t base = EXTRA_RAM_BASE + CORE1_AREA_BYTES;
         uint32_t cover_bytes = covers_memory_needed();
@@ -351,14 +352,16 @@ static void load_library(void)
         uint32_t audio_bytes = (playback_memory_needed() + 3u) & ~3u;
         uint32_t used = CORE1_AREA_BYTES + cover_bytes + audio_bytes;
         playback_set_memory((void *)(base + cover_bytes), audio_bytes);
-        library_view_set_memory((void *)(uintptr_t)(EXTRA_RAM_BASE + used),
-                                used < EXTRA_RAM_BYTES ? EXTRA_RAM_BYTES - used : 0);
+        uint32_t library_bytes = CORE1_DECODER_BASE - EXTRA_RAM_BASE - used;
+        core1_room = library_bytes >= library_view_memory_needed();
+        library_view_set_memory((void *)(uintptr_t)(EXTRA_RAM_BASE + used), library_bytes);
     }
     SdStatus status = sdmmc_start();
     card_sectors = status.present && status.failure == SD_OK ? status.card.sectors : 0;
     if (status.present && status.failure == SD_OK &&
         fat_mount(&card_fat, (BlockDevice){sdmmc_read, 0})) {
         const char *font_status = load_extra_font();
+        core1_load(&card_fat, core1_room);
         LibraryDevice library_file;
         bool library_found = open_library_file(&library_file);
         LibraryLoad load = library_view_load(&card_fat, library_found ? &library_file : NULL,
