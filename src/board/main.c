@@ -29,7 +29,8 @@ enum {
     EVENT_CAPACITY = 8,
     POWER_OFF_HOLD_MS = 1500,
     POWER_DEBOUNCE_MS = 30,
-    COVER_IDLE_MS = 120
+    COVER_IDLE_MS = 120,
+    SHUTDOWN_MESSAGE_MS = 2000
 };
 
 typedef struct Event {
@@ -57,6 +58,9 @@ static int event_count;
 static int wheel_steps;
 static bool screen_off;
 static uint32_t last_input_ms;
+static uint32_t last_busy_ms;
+static LowBattery low_battery;
+static OutputWatch output_watch;
 
 static void push_event(AppKey key, int amount)
 {
@@ -153,12 +157,23 @@ static void save_when_due(uint32_t now)
 
 const char *service_region;
 
+static void shut_down(const char *message)
+{
+    save_state();
+    playback_shutdown();
+    if (message != NULL) {
+        lcd_fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0);
+        lcd_draw_text(20, 140, message, 0xFFFF, 0);
+        lcd_backlight(true);
+        delay_ms(SHUTDOWN_MESSAGE_MS);
+    }
+    board_power_off();
+}
+
 static void set_screen(bool on)
 {
     screen_off = !on;
-    if (on) {
-        app_lock(&app);
-    }
+    app_lock(&app);
     lcd_backlight(on);
     app.dirty = on;
 }
@@ -178,8 +193,7 @@ static void track_power(bool down, uint32_t now)
         power.pressed_at = now;
     }
     if (power.armed && now - power.pressed_at >= POWER_OFF_HOLD_MS) {
-        save_state();
-        board_power_off();
+        shut_down(NULL);
     }
 }
 
@@ -225,8 +239,6 @@ static void deliver_events(void)
 {
     if (screen_off) {
         wheel_steps = 0;
-        event_count = 0;
-        return;
     }
     if (wheel_steps != 0) {
         app_key(&app, APP_KEY_WHEEL, wheel_steps);
@@ -511,6 +523,32 @@ static void run_usb_dac(void)
     app.dirty = true;
 }
 
+static void watch_power(uint32_t now)
+{
+    BatteryState battery = device_battery();
+    if (app.player.playing || battery.usb_power) {
+        last_busy_ms = now;
+    }
+    uint32_t idle_ms = now - last_input_ms < now - last_busy_ms ? now - last_input_ms
+                                                                 : now - last_busy_ms;
+    uint32_t screen_ms = power_choice_ms(POWER_SCREEN_TIMEOUT, app.screen_timeout);
+    uint32_t off_ms = power_choice_ms(POWER_AUTO_OFF, app.auto_off);
+    if (!screen_off && screen_ms != 0 && now - last_input_ms >= screen_ms) {
+        set_screen(false);
+    }
+    if (app_take_power_off(&app) || (off_ms != 0 && idle_ms >= off_ms)) {
+        shut_down(NULL);
+    }
+    if (low_battery_update(&low_battery, battery, now)) {
+        shut_down("Battery low. Turning off.");
+    }
+    OutputAction action = output_watch_update(&output_watch, power_headphones_present(),
+                                              wireless_connected(), app.player.playing, now);
+    if (app.pause_on_unplug && action != OUTPUT_KEEP) {
+        app_set_playing(&app, action == OUTPUT_RESUME);
+    }
+}
+
 int main(void)
 {
     board_init();
@@ -534,6 +572,8 @@ int main(void)
     }
     render_frame();
     lcd_backlight(true);
+    last_input_ms = millis();
+    last_busy_ms = last_input_ms;
     for (;;) {
         service_region = "input";
         poll_input();
@@ -549,6 +589,11 @@ int main(void)
         } else if (usb_request == APP_USB_DAC) {
             run_usb_dac();
         }
+        if (usb_request != APP_USB_NONE) {
+            last_input_ms = millis();
+        }
+        service_region = "power";
+        watch_power(millis());
         if (!screen_off && app_wants_frame(&app)) {
             service_region = "draw";
             render_frame();

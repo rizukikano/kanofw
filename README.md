@@ -16,7 +16,7 @@ Every line in `src/` is written for this project. Nothing is copied from Fosi's 
 | 3a. SD card reading + storage test | Built, not yet run on hardware (`DP3_V142.IMG`) |
 | 3+. Audio, storage, USB, Bluetooth | Not started |
 
-The UI browses the music on the SD card. FLAC files play through the headphone jack (8-24 bit, 44.1/48/88.2/96/176.4/192 kHz); MP3 files play too (MPEG-1, 2 and 2.5 layer III; the DAC only accepts 44.1 and 48 kHz of those rates). WAV is not played yet and shows "This file can't be played yet". Seeking is approximate: it jumps by file position, then plays from the next frame. There is a short gap between tracks, and the DAC stays powered while paused.
+The UI browses the music on the SD card. FLAC files play through the headphone jack (8-24 bit, 44.1/48/88.2/96/176.4/192 kHz); WAV files play too (PCM, 8/16/24/32-bit, mono or stereo, at the same rates); MP3 files play too (MPEG-1, 2 and 2.5 layer III; the DAC only accepts 44.1 and 48 kHz of those rates). WAV is not played yet and shows "This file can't be played yet". Seeking is approximate: it jumps by file position, then plays from the next frame. There is a short gap between tracks, and the DAC stays powered while paused.
 
 Album art comes from the picture embedded in an album's first track. If that is missing or can't be decoded, a `cover.jpg`, `folder.jpg` or `front.jpg` (or `.jpeg`, any case) in the song's folder or its parent folder is used. Baseline JPEG and non-interlaced 8-bit PNG (gray, RGB, palette, with or without alpha, up to 1600 px wide) are decoded, also as `cover.png`, `folder.png` or `front.png`; progressive JPEG is decoded at the same size as baseline by adding every coefficient straight into the reduced picture (the refinement passes are skipped, which costs a little fine texture); interlaced and 16-bit PNG, CMYK and arithmetic-coded JPEG show the colored placeholder. PNG decoding borrows 32 KB from the unused end of the library name memory, so it needs that much free there (the scan screen prints "Name memory free"). Covers are decoded on demand into a cache in the second core's RAM (one 160 px, eight 104 px) and are not saved between screens.
 
@@ -83,6 +83,7 @@ All use `zig cc` from `..\toolchains\.venv` (`pip install ziglang`).
 | `python tests\test_flac.py` | FLAC decoder against libFLAC output, sample for sample: every compression level, 8/16/24-bit, mono/stereo and all stereo modes, 22-192 kHz, silence, clipping, wasted bits, damaged frames, ~360 corrupted files |
 | `python tests\run_unit.py` (test_pcm_ring) | The audio ring: interleaving, wrap, full and underrun handling, flush, frame counting |
 | `python tests\run_unit.py` (test_save_file) | Saved state: round trip, newest copy wins, interrupted or garbled writes keep the previous copy, never writes outside the file |
+| `python tests\test_wav.py` | WAV reader against libsndfile, sample for sample: 8/16/24/32-bit, mono and stereo, the extensible header, extra chunks, seek, float and ADPCM refused, 200 damaged files |
 | `python tests\test_mp3.py` | MP3 decoder against mpg123 (within 2 of 65536 steps): all nine sample rates, mono, short blocks, CBR/VBR/ABR, ID3 skip, seek, truncated and corrupted files. Intensity stereo and mixed blocks are implemented but no encoder here produces them, so they are untested. |
 | `python tests\test_png.py` | PNG decoder against a numpy model of the same box filter: every colour type, all five row filters, stored/fixed/dynamic blocks, split IDAT chunks, abort, truncated and corrupted files |
 | `python tests\test_covers.py` | Cover cache: load on demand, missing and unsupported covers, abort and retry, visible covers never evicted |
@@ -107,7 +108,10 @@ Initialised mutable globals are not allowed: there is no `.data` copy at startup
 Tapping Power turns the screen off; tapping it again shows the lock screen. With music queued it
 shows the cover, title, artist, progress and whether it is playing. On the lock screen: keep scrolling
 the wheel (either way, 18 clicks, a bar shows the progress; it resets after 2.5 s without scrolling) to unlock, tap OK to play or pause, double-tap OK for the next song; the volume
-keys work as usual. Keys do nothing while the screen is off.
+keys work as usual.
+
+With the screen off the same keys still work without waking it: tap OK to play or pause, double-tap
+OK for the next song, VOL+ / VOL- for volume. The wheel does nothing until the screen is on.
 
 ## Settings screen
 
@@ -142,11 +146,25 @@ sound settings. The volume keys set the player's volume; hold OK for one second 
 About 20 ms of delay. The player's clock and the computer's differ slightly, so now and then one
 sample is dropped or repeated to stay in step. Music on the card can't play while in this mode.
 
+## Power
+
+Settings → **Power**. Tap a row to step through its choices.
+
+| Row | Choices | What it does |
+|---|---|---|
+| Screen off after | Never, 15 s, 30 s, 1 min (default), 2 min, 5 min | Turns the screen off after that long without a key press |
+| Sleep timer | Off, 15, 30, 45, 60, 90 min | Saves and powers off when the time runs out; the row shows the minutes left. Not kept after power off |
+| Turn off when idle | Never, 5, 10 (default), 30, 60 min | Powers off after that long with nothing playing, no key press and no USB power |
+| Pause on unplug | On (default), Off | Pauses when the headphones are pulled out or the Bluetooth headphones disconnect, and plays again when the same output returns |
+
+The battery is treated as empty below 3.45 V: after 3 s under that without USB power the player
+shows "Battery low. Turning off.", saves and powers off.
+
 ## Saved settings
 
 Copy `out/sdcard/neofw.sav` (8 KB, made by `build.py`) to the root of the SD card once. The firmware
 keeps the volume, shuffle, repeat, liked songs (up to 1016) and the song and position to resume in
-it, plus the screen brightness. Without the file nothing is saved. The firmware never creates files or changes the file
+it, plus the screen brightness and the power settings. Without the file nothing is saved. The firmware never creates files or changes the file
 system: it only overwrites the 16 sectors that already belong to this file, alternating between
 two copies and reading each write back. Songs are remembered by where their file starts on the
 card, so re-copying a song forgets its like.

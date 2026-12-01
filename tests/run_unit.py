@@ -17,6 +17,7 @@ SOURCES = {
     "test_pcm_ring": ["media/pcm_ring.c"],
     "test_save_file": ["fs/save_file.c"],
     "test_battery": ["ui/battery.c"],
+    "test_power_policy": ["ui/power_policy.c", "ui/format.c"],
     "test_usb_device": ["usb/usb_device.c"],
     "test_usb_audio": ["usb/usb_audio.c", "usb/usb_device.c"],
     "test_msc": ["usb/msc.c"],

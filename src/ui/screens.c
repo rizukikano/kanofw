@@ -542,6 +542,33 @@ static void info_row(Ui *ui, int y, const char *label, const char *value)
                    COLOR_TEXT);
 }
 
+static void power_row(Ui *ui, int y, int setting, const char *label, uint32_t duration_ms,
+                      const char *none)
+{
+    char text[12];
+    power_duration_text(text, sizeof text, duration_ms, none);
+    wireless_row(ui, y, setting, label, text, duration_ms != 0 ? COLOR_TEXT : COLOR_TEXT_2);
+}
+
+static int power_rows(Ui *ui, int y)
+{
+    const App *app = ui->app;
+    ui_section(ui, y, "Power");
+    y += SECTION_GAP;
+    power_row(ui, y, SETTING_SCREEN_TIMEOUT, "Screen off after",
+              power_choice_ms(POWER_SCREEN_TIMEOUT, app->screen_timeout), "Never");
+    y += WIRELESS_ROW;
+    power_row(ui, y, SETTING_SLEEP_TIMER, "Sleep timer", (uint32_t)app->sleep_minutes * 60000u,
+              "Off");
+    y += WIRELESS_ROW;
+    power_row(ui, y, SETTING_AUTO_OFF, "Turn off when idle",
+              power_choice_ms(POWER_AUTO_OFF, app->auto_off), "Never");
+    y += WIRELESS_ROW;
+    wireless_row(ui, y, SETTING_UNPLUG_PAUSE, "Pause on unplug", app->pause_on_unplug ? "On" : "Off",
+                 app->pause_on_unplug ? COLOR_TEXT : COLOR_TEXT_2);
+    return y + WIRELESS_ROW + 8;
+}
+
 static void build_settings(Ui *ui)
 {
     int y = 8;
@@ -556,6 +583,7 @@ static void build_settings(Ui *ui)
     y += USB_ROW + 4;
     usb_row(ui, y, SETTING_USB_DAC, "USB DAC", "Play the computer's sound here");
     y += USB_ROW + 8;
+    y = power_rows(ui, y);
     ui_section(ui, y, "Battery");
     y += SECTION_GAP;
     BatteryState battery = device_battery();

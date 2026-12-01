@@ -10,9 +10,11 @@
 #define GRF_VBUS_PRESENT (1u << 1)
 
 static const Pin CHARGE_STATUS = {2, 3};
+static const Pin HEADPHONE_SENSE = {0, 13};
 
 static BatteryAverage average;
 static bool charge_pin_ready;
+static bool sense_pin_ready;
 
 void power_service(void)
 {
@@ -23,6 +25,17 @@ void power_service(void)
             battery_average_add(&average, millivolts);
         }
     }
+}
+
+bool power_headphones_present(void)
+{
+    if (!sense_pin_ready) {
+        gpio_use_as_gpio(HEADPHONE_SENSE);
+        gpio_input(HEADPHONE_SENSE);
+        gpio_set_pull(HEADPHONE_SENSE, true);
+        sense_pin_ready = true;
+    }
+    return gpio_read(HEADPHONE_SENSE);
 }
 
 BatteryState device_battery(void)

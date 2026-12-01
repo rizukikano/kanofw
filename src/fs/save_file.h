@@ -42,7 +42,11 @@ typedef struct SavedImage {
     uint8_t eq_marker;
     uint8_t eq_on;
     uint8_t eq_bands[5][3];
-    uint8_t reserved[23];
+    uint8_t power_marker;
+    uint8_t screen_timeout;
+    uint8_t auto_off;
+    uint8_t pause_on_unplug;
+    uint8_t reserved[19];
 } SavedImage;
 
 typedef struct SaveDevice {

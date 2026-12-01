@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "gfx.h"
+#include "power_policy.h"
 #include "eq_tables.h"
 #include "queue.h"
 #include "save_file.h"
@@ -97,6 +98,13 @@ typedef struct App {
     bool resume_pending;
     uint8_t usb_requested;
     bool locked;
+    bool power_off_wanted;
+    bool pause_on_unplug;
+    uint8_t screen_timeout;
+    uint8_t auto_off;
+    uint8_t sleep_timer;
+    uint8_t sleep_minutes;
+    uint32_t sleep_deadline;
     int8_t unlock_steps;
     uint32_t unlock_started;
 } App;
@@ -110,6 +118,8 @@ void app_frame_done(App *app);
 bool app_take_save_request(App *app);
 void app_notify(App *app, const char *text);
 int app_take_usb_request(App *app);
+bool app_take_power_off(App *app);
+void app_set_playing(App *app, bool playing);
 void app_lock(App *app);
 int app_unlock_progress(const App *app);
 void app_export(const App *app, SavedImage *image);

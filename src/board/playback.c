@@ -10,6 +10,7 @@
 #include "index.h"
 #include "library_view.h"
 #include "mp3.h"
+#include "wav.h"
 #include "pcm_ring.h"
 #include "radio.h"
 #include "timing.h"
@@ -32,7 +33,8 @@ enum {
     ROUTE_LEAD_DIVISOR = 200,
     ROUTE_FADE_DIVISOR = 100,
     ROUTE_SETTLE_MS = 20,
-    REFILL_FRAMES = 1024
+    REFILL_FRAMES = 1024,
+    MAX_OUTPUT_BITS = 24
 };
 
 typedef struct PlaybackMemory {
@@ -41,6 +43,7 @@ typedef struct PlaybackMemory {
     union {
         FlacStream flac;
         Mp3Stream mp3;
+        WavStream wav;
     } stream;
 } PlaybackMemory;
 
@@ -132,15 +135,28 @@ static void apply_gain(int32_t *left, int32_t *right, int count, uint32_t gain)
     }
 }
 
+static int read_block(void)
+{
+    if (format == MEDIA_MP3) {
+        return mp3_read_block(&memory->stream.mp3, memory->left, memory->right, FLAC_MAX_BLOCK);
+    }
+    if (format == MEDIA_FLAC) {
+        return flac_read_block(&memory->stream.flac, memory->left, memory->right, FLAC_MAX_BLOCK);
+    }
+    int count = wav_read_block(&memory->stream.wav, memory->left, memory->right, FLAC_MAX_BLOCK);
+    int extra = memory->stream.wav.bits - track_bits;
+    for (int index = 0; extra > 0 && index < count; index++) {
+        memory->left[index] >>= extra;
+        memory->right[index] >>= extra;
+    }
+    return count;
+}
+
 static void decode_into_ring(void)
 {
     if (pending_count == 0) {
         uint32_t started = millis();
-        int count = format == MEDIA_MP3
-                        ? mp3_read_block(&memory->stream.mp3, memory->left, memory->right,
-                                         FLAC_MAX_BLOCK)
-                        : flac_read_block(&memory->stream.flac, memory->left, memory->right,
-                                          FLAC_MAX_BLOCK);
+        int count = read_block();
         if (count <= 0) {
             decoding_done = true;
             return;
@@ -316,6 +332,16 @@ static bool open_track(int track)
         track_bits = mp3->bits;
         audio_offset = mp3->audio_offset;
         duration_ms = (uint32_t)entry->seconds * 1000;
+    } else if (entry->format == MEDIA_WAV) {
+        WavStream *wav = &memory->stream.wav;
+        if (!wav_open(wav, &source)) {
+            return false;
+        }
+        rate = wav->sample_rate;
+        track_bits = wav->bits > MAX_OUTPUT_BITS ? MAX_OUTPUT_BITS : wav->bits;
+        shift = 32 - track_bits;
+        audio_offset = wav->data_offset;
+        duration_ms = (uint32_t)((uint64_t)wav_total_frames(wav) * 1000 / rate);
     } else {
         return false;
     }
@@ -391,10 +417,12 @@ void audio_seek_ms(uint32_t position_ms)
         return;
     }
     position_ms = position_ms < duration_ms ? position_ms : duration_ms - 1;
-    uint32_t span = file.size - audio_offset;
+    uint32_t span = format == MEDIA_WAV ? memory->stream.wav.data_bytes : file.size - audio_offset;
     uint32_t target = audio_offset + (uint32_t)((uint64_t)span * position_ms / duration_ms);
     if (format == MEDIA_MP3) {
         mp3_seek_bytes(&memory->stream.mp3, target);
+    } else if (format == MEDIA_WAV) {
+        wav_seek_bytes(&memory->stream.wav, target);
     } else {
         flac_seek_bytes(&memory->stream.flac, target);
     }

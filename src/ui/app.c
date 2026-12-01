@@ -480,7 +480,8 @@ enum {
     EQ_FIELD_FREQUENCY = 1,
     EQ_FIELD_GAIN = 2,
     EQ_FIELD_Q = 3,
-    EQ_SAVED_MARKER = 0xE5
+    EQ_SAVED_MARKER = 0xE5,
+    POWER_SAVED_MARKER = 0x5A
 };
 
 static void eq_changed(App *app)
@@ -500,6 +501,12 @@ static void adjust_eq(App *app, int steps)
         band->q = (uint8_t)clamp(band->q + steps, 0, EQ_Q_COUNT - 1);
     }
     eq_changed(app);
+}
+
+static uint8_t next_choice(App *app, PowerChoice kind, int choice)
+{
+    app->save_wanted = true;
+    return (uint8_t)((choice + 1) % power_choice_count(kind));
 }
 
 static void activate(App *app, const Item *item)
@@ -539,6 +546,17 @@ static void activate(App *app, const Item *item)
             int band = item->value - SETTING_EQ_BAND;
             app->eq_field = app->eq_band == band ? (uint8_t)((app->eq_field + 1) % EQ_FIELDS) : 1;
             app->eq_band = (uint8_t)band;
+        } else if (item->value == SETTING_SCREEN_TIMEOUT) {
+            app->screen_timeout = next_choice(app, POWER_SCREEN_TIMEOUT, app->screen_timeout);
+        } else if (item->value == SETTING_AUTO_OFF) {
+            app->auto_off = next_choice(app, POWER_AUTO_OFF, app->auto_off);
+        } else if (item->value == SETTING_SLEEP_TIMER) {
+            app->sleep_timer = next_choice(app, POWER_SLEEP_TIMER, app->sleep_timer);
+            app->sleep_deadline = app->now + power_choice_ms(POWER_SLEEP_TIMER, app->sleep_timer);
+            app->sleep_minutes = 0;
+        } else if (item->value == SETTING_UNPLUG_PAUSE) {
+            app->pause_on_unplug = !app->pause_on_unplug;
+            app->save_wanted = true;
         } else if (item->value == SETTING_EQ_OPEN) {
             push_view(app, VIEW_EQ, 0);
         } else if (item->value == SETTING_EQ_POWER) {
@@ -729,6 +747,9 @@ void app_init(App *app, uint32_t now_ms)
     queue_init(&app->player.queue, 0x2545F491u ^ now_ms);
     app->player.volume = 12;
     app->brightness = BRIGHTNESS_MAX;
+    app->screen_timeout = SCREEN_TIMEOUT_DEFAULT;
+    app->auto_off = AUTO_OFF_DEFAULT;
+    app->pause_on_unplug = true;
     app->eq = eq_defaults();
     app->now = now_ms;
     app->shown_second = UINT32_MAX;
@@ -740,6 +761,21 @@ int app_take_usb_request(App *app)
     int wanted = app->usb_requested;
     app->usb_requested = APP_USB_NONE;
     return wanted;
+}
+
+bool app_take_power_off(App *app)
+{
+    bool wanted = app->power_off_wanted;
+    app->power_off_wanted = false;
+    return wanted;
+}
+
+void app_set_playing(App *app, bool playing)
+{
+    if (app_has_player(app) && app->player.playing != playing) {
+        do_control(app, CONTROL_PLAY);
+        app->dirty = true;
+    }
 }
 
 void app_notify(App *app, const char *text)
@@ -761,6 +797,10 @@ void app_export(const App *app, SavedImage *image)
     image->repeat = (uint8_t)app->player.queue.repeat;
     image->shuffle = app->player.queue.shuffle ? 1 : 0;
     image->brightness = app->brightness;
+    image->power_marker = POWER_SAVED_MARKER;
+    image->screen_timeout = app->screen_timeout;
+    image->auto_off = app->auto_off;
+    image->pause_on_unplug = app->pause_on_unplug ? 1 : 0;
     image->eq_marker = EQ_SAVED_MARKER;
     image->eq_on = app->eq.on ? 1 : 0;
     for (int band = 0; band < EQ_BANDS; band++) {
@@ -821,6 +861,13 @@ void app_import(App *app, const SavedImage *image)
         app->brightness = image->brightness;
     }
     device_set_brightness(app->brightness);
+    if (image->power_marker == POWER_SAVED_MARKER &&
+        image->screen_timeout < power_choice_count(POWER_SCREEN_TIMEOUT) &&
+        image->auto_off < power_choice_count(POWER_AUTO_OFF)) {
+        app->screen_timeout = image->screen_timeout;
+        app->auto_off = image->auto_off;
+        app->pause_on_unplug = image->pause_on_unplug != 0;
+    }
     app->eq = eq_defaults();
     if (image->eq_marker == EQ_SAVED_MARKER) {
         app->eq.on = image->eq_on != 0;
@@ -932,6 +979,18 @@ void app_tick(App *app, uint32_t now_ms)
     if (app->locked && app->unlock_steps != 0 && now_ms - app->unlock_started > UNLOCK_IDLE_MS) {
         app->unlock_steps = 0;
         app->dirty = true;
+    }
+    if (app->sleep_timer != 0) {
+        int32_t left = (int32_t)(app->sleep_deadline - now_ms);
+        uint8_t minutes = left > 0 ? (uint8_t)((left + 59999) / 60000) : 0;
+        if (minutes == 0) {
+            app->sleep_timer = 0;
+            app->power_off_wanted = true;
+        }
+        if (minutes != app->sleep_minutes) {
+            app->sleep_minutes = minutes;
+            app->dirty = true;
+        }
     }
     ViewKind kind = (ViewKind)app_view(app)->kind;
     if (kind == VIEW_SETTINGS || kind == VIEW_BLUETOOTH) {
