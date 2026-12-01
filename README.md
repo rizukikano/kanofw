@@ -105,8 +105,8 @@ Initialised mutable globals are not allowed: there is no `.data` copy at startup
 ## Lock screen
 
 Tapping Power turns the screen off; tapping it again shows the lock screen. With music queued it
-shows the cover, title, artist, progress and whether it is playing. On the lock screen: turn the
-wheel three clicks to unlock, tap OK to play or pause, double-tap OK for the next song; the volume
+shows the cover, title, artist, progress and whether it is playing. On the lock screen: keep scrolling
+the wheel (either way, six clicks, a bar shows the progress; it resets after 2.5 s without scrolling) to unlock, tap OK to play or pause, double-tap OK for the next song; the volume
 keys work as usual. Keys do nothing while the screen is off.
 
 ## Settings screen

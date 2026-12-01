@@ -15,10 +15,17 @@ enum {
     TEXT_W = SCREEN_W - 32
 };
 
-static void draw_hint(Canvas *canvas)
+static void draw_hint(const App *app, Canvas *canvas)
 {
-    gfx_text_centered(canvas, &FONT_SMALL, SCREEN_W / 2, HINT_Y, "Turn the wheel to unlock",
-                      COLOR_TEXT_2, 0);
+    int progress = app_unlock_progress(app);
+    if (progress == 0) {
+        gfx_text_centered(canvas, &FONT_SMALL, SCREEN_W / 2, HINT_Y, "Scroll to unlock",
+                          COLOR_TEXT_2, 0);
+        return;
+    }
+    int width = (SCREEN_W - 2 * BAR_X) * progress / 100;
+    gfx_round_rect(canvas, (Rect){BAR_X, HINT_Y + 5, SCREEN_W - 2 * BAR_X, 4}, 2, COLOR_TRACK);
+    gfx_round_rect(canvas, (Rect){BAR_X, HINT_Y + 5, width, 4}, 2, COLOR_ACCENT);
 }
 
 static void draw_idle(Canvas *canvas)
@@ -67,5 +74,5 @@ void lock_draw(App *app, Canvas *canvas)
     }
     gfx_icon(canvas, &ICON_LOCK_24, MARGIN, 10, COLOR_TEXT_2);
     chrome_battery(canvas);
-    draw_hint(canvas);
+    draw_hint(app, canvas);
 }

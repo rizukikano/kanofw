@@ -647,8 +647,8 @@ static void on_wheel(App *app, int steps)
 }
 
 enum {
-    UNLOCK_STEPS = 3,
-    UNLOCK_WINDOW_MS = 1500
+    UNLOCK_STEPS = 6,
+    UNLOCK_IDLE_MS = 2500
 };
 
 void app_lock(App *app)
@@ -661,15 +661,19 @@ void app_lock(App *app)
     app->dirty = true;
 }
 
-static void turn_to_unlock(App *app, int steps)
+int app_unlock_progress(const App *app)
 {
-    if (app->now - app->unlock_started > UNLOCK_WINDOW_MS) {
-        app->unlock_steps = 0;
-        app->unlock_started = app->now;
-    }
-    app->unlock_steps = (int8_t)clamp(app->unlock_steps + steps, -UNLOCK_STEPS, UNLOCK_STEPS);
-    if (app->unlock_steps == UNLOCK_STEPS || app->unlock_steps == -UNLOCK_STEPS) {
+    return app->unlock_steps * 100 / UNLOCK_STEPS;
+}
+
+static void scroll_to_unlock(App *app, int steps)
+{
+    int moved = steps < 0 ? -steps : steps;
+    app->unlock_steps = (int8_t)clamp(app->unlock_steps + moved, 0, UNLOCK_STEPS);
+    app->unlock_started = app->now;
+    if (app->unlock_steps >= UNLOCK_STEPS) {
         app->locked = false;
+        app->unlock_steps = 0;
     }
 }
 
@@ -679,7 +683,7 @@ static bool locked_key(App *app, AppKey key, int amount)
         return false;
     }
     if (key == APP_KEY_WHEEL) {
-        turn_to_unlock(app, amount);
+        scroll_to_unlock(app, amount);
     } else if (key == APP_KEY_SELECT && app_has_player(app)) {
         do_control(app, CONTROL_PLAY);
     } else if (key == APP_KEY_BACK && app_has_player(app)) {
@@ -923,6 +927,10 @@ void app_tick(App *app, uint32_t now_ms)
         app->dirty = true;
     }
     if (animate(app_view(app))) {
+        app->dirty = true;
+    }
+    if (app->locked && app->unlock_steps != 0 && now_ms - app->unlock_started > UNLOCK_IDLE_MS) {
+        app->unlock_steps = 0;
         app->dirty = true;
     }
     ViewKind kind = (ViewKind)app_view(app)->kind;

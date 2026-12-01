@@ -105,5 +105,6 @@ bool app_take_save_request(App *app);
 void app_notify(App *app, const char *text);
 bool app_take_usb_request(App *app);
 void app_lock(App *app);
+int app_unlock_progress(const App *app);
 void app_export(const App *app, SavedImage *image);
 void app_import(App *app, const SavedImage *image);
