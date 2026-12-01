@@ -166,7 +166,7 @@ void chrome_header(App *app, Canvas *canvas);
 void chrome_mini_player(App *app, Canvas *canvas);
 void chrome_nav(App *app, Canvas *canvas);
 void chrome_overlays(App *app, Canvas *canvas);
-void chrome_battery(Canvas *canvas);
+int chrome_battery(Canvas *canvas);
 void lock_draw(App *app, Canvas *canvas);
 void format_time(char *out, uint32_t seconds);
 uint16_t ui_accent(void);

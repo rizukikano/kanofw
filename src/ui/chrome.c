@@ -27,11 +27,11 @@ static int mini_y(const App *app)
     return viewport.y + viewport.h;
 }
 
-void chrome_battery(Canvas *canvas)
+int chrome_battery(Canvas *canvas)
 {
     BatteryState battery = device_battery();
     if (!battery.known) {
-        return;
+        return SCREEN_W - MARGIN;
     }
     int right = SCREEN_W - MARGIN;
     int body_x = right - 24;
@@ -46,11 +46,26 @@ void chrome_battery(Canvas *canvas)
     char text[8];
     text_format(text, sizeof text, "%u%%", (unsigned)battery.percent);
     gfx_text_right(canvas, &FONT_SMALL, body_x - 4, body_y - 1, text, COLOR_TEXT_2);
+    int left = body_x - 4 - gfx_text_width(&FONT_SMALL, text);
     WirelessState wireless = wireless_state();
     if (wireless != WIRELESS_OFF && wireless != WIRELESS_NO_REPLY) {
-        gfx_icon(canvas, &ICON_BLUETOOTH_16, body_x - 22 - gfx_text_width(&FONT_SMALL, text),
-                 body_y - 3, wireless == WIRELESS_CONNECTED ? COLOR_TEXT : COLOR_TEXT_2);
+        left -= 18;
+        gfx_icon(canvas, &ICON_BLUETOOTH_16, left, body_y - 3,
+                 wireless == WIRELESS_CONNECTED ? COLOR_TEXT : COLOR_TEXT_2);
     }
+    return left;
+}
+
+static void status_row(const App *app, Canvas *canvas)
+{
+    int right = chrome_battery(canvas) - 6;
+    char text[4];
+    text_format(text, sizeof text, "%u", (unsigned)app->player.volume);
+    gfx_text_right(canvas, &FONT_SMALL, right, 15, text, COLOR_TEXT_2);
+    right -= gfx_text_width(&FONT_SMALL, text) + 20;
+    gfx_icon(canvas, &ICON_VOLUME_UP_20, right, 11, COLOR_TEXT_2);
+    gfx_text_right(canvas, &FONT_SMALL, right - 3, 15, app->high_gain ? "Hi" : "Lo",
+                   app->high_gain ? COLOR_ACCENT : COLOR_TEXT_2);
 }
 
 void chrome_header(App *app, Canvas *canvas)
@@ -64,15 +79,8 @@ void chrome_header(App *app, Canvas *canvas)
         return;
     }
     gfx_fill(canvas, (Rect){0, 0, SCREEN_W, HEADER_H}, COLOR_BG);
-    if (view->kind == VIEW_HOME) {
-        gfx_circle(canvas, 24, 22, 12, COLOR_ACCENT);
-        gfx_icon_centered(canvas, &ICON_MUSIC_NOTE_16, 24, 22, COLOR_TEXT);
-        gfx_text(canvas, &FONT_HEADING, 42, 11, "Music", COLOR_TEXT, 0);
-        chrome_battery(canvas);
-        return;
-    }
     gfx_text(canvas, &FONT_DISPLAY, MARGIN, 9, app_view_title(app, view), COLOR_TEXT, 0);
-    chrome_battery(canvas);
+    status_row(app, canvas);
 }
 
 void chrome_mini_player(App *app, Canvas *canvas)
