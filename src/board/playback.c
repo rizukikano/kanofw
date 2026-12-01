@@ -78,6 +78,7 @@ static bool end_reported;
 static union {
     FlacStream flac;
     AlacDecoder alac;
+    Mp3Synthesis mp3;
 } fast_stream;
 static bool lossless_m4a;
 static bool decoding_done;
@@ -421,7 +422,7 @@ static bool open_track(int track)
         duration_ms = (uint32_t)(flac->total_samples * 1000 / rate);
     } else if (kind == MEDIA_MP3) {
         Mp3Stream *mp3 = &memory->stream.mp3;
-        if (!mp3_open(mp3, &source)) {
+        if (!mp3_open(mp3, &source, &fast_stream.mp3)) {
             return false;
         }
         rate = mp3->sample_rate;

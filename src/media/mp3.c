@@ -911,7 +911,7 @@ static void reset_decoder(Mp3Stream *stream)
     stream->reservoir_length = 0;
     for (int ch = 0; ch < 2; ch++) {
         memset(stream->channel[ch].overlap, 0, sizeof stream->channel[ch].overlap);
-        memset(stream->channel[ch].synthesis, 0, sizeof stream->channel[ch].synthesis);
+        memset(stream->channel[ch].synthesis, 0, MP3_SYNTHESIS_WORDS * sizeof(int32_t));
     }
 }
 
@@ -924,10 +924,14 @@ static bool is_info_frame(const Header *header, const uint8_t *frame)
     return memcmp(frame + offset, "Xing", 4) == 0 || memcmp(frame + offset, "Info", 4) == 0;
 }
 
-bool mp3_open(Mp3Stream *stream, const ByteSource *source)
+bool mp3_open(Mp3Stream *stream, const ByteSource *source, Mp3Synthesis *synthesis)
 {
     memset(stream, 0, sizeof *stream);
     stream->source = source;
+    for (int ch = 0; ch < 2; ch++) {
+        stream->channel[ch].synthesis = synthesis->history[ch];
+    }
+    reset_decoder(stream);
     const uint8_t *tag = window(stream, 0, ID3_HEADER_BYTES);
     if (tag != NULL && memcmp(tag, "ID3", 3) == 0) {
         uint32_t length = (uint32_t)(tag[6] & 0x7F) << 21 | (uint32_t)(tag[7] & 0x7F) << 14 |

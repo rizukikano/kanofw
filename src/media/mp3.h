@@ -11,6 +11,7 @@ enum {
     MP3_RESERVOIR_PADDING = 8,
     MP3_MAX_BLOCK = 1152,
     MP3_LINES = 576,
+    MP3_SYNTHESIS_WORDS = 1024,
     MP3_END = 0,
     MP3_ERROR = -1
 };
@@ -35,7 +36,7 @@ typedef struct Mp3Granule {
 typedef struct Mp3Channel {
     int32_t lines[MP3_LINES];
     int32_t overlap[MP3_LINES];
-    int32_t synthesis[1024];
+    int32_t *synthesis;
     uint8_t long_factors[23];
     uint8_t short_factors[13][3];
     uint8_t long_limits[23];
@@ -43,6 +44,10 @@ typedef struct Mp3Channel {
     uint16_t nonzero;
     uint8_t slot;
 } Mp3Channel;
+
+typedef struct Mp3Synthesis {
+    int32_t history[2][MP3_SYNTHESIS_WORDS];
+} Mp3Synthesis;
 
 typedef struct Mp3Stream {
     const ByteSource *source;
@@ -64,6 +69,6 @@ typedef struct Mp3Stream {
     uint8_t reservoir[MP3_RESERVOIR_BYTES + MP3_RESERVOIR_PADDING];
 } Mp3Stream;
 
-bool mp3_open(Mp3Stream *stream, const ByteSource *source);
+bool mp3_open(Mp3Stream *stream, const ByteSource *source, Mp3Synthesis *synthesis);
 void mp3_seek_bytes(Mp3Stream *stream, uint32_t offset);
 int mp3_read_block(Mp3Stream *stream, int32_t *left, int32_t *right, int capacity);
