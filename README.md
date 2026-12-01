@@ -18,7 +18,7 @@ Every line in `src/` is written for this project. Nothing is copied from Fosi's 
 
 The UI browses the music on the SD card. FLAC files play through the headphone jack (8-24 bit, 44.1/48/88.2/96/176.4/192 kHz); MP3 files play too (MPEG-1, 2 and 2.5 layer III; the DAC only accepts 44.1 and 48 kHz of those rates). WAV is not played yet and shows "This file can't be played yet". Seeking is approximate: it jumps by file position, then plays from the next frame. There is a short gap between tracks, and the DAC stays powered while paused.
 
-Album art comes from the picture embedded in an album's first track. If that is missing or can't be decoded, a `cover.jpg`, `folder.jpg` or `front.jpg` (or `.jpeg`, any case) in the song's folder or its parent folder is used. Baseline JPEG and non-interlaced 8-bit PNG (gray, RGB, palette, with or without alpha, up to 1600 px wide) are decoded, also as `cover.png`, `folder.png` or `front.png`; progressive JPEG is decoded from its first scan only, which gives the picture at one eighth of its size (a 1000 px cover becomes 125 px, shown smoothed); interlaced and 16-bit PNG, CMYK and arithmetic-coded JPEG show the colored placeholder. PNG decoding borrows 32 KB from the unused end of the library name memory, so it needs that much free there (the scan screen prints "Name memory free"). Covers are decoded on demand into a cache in the second core's RAM (one 160 px, eight 104 px) and are not saved between screens.
+Album art comes from the picture embedded in an album's first track. If that is missing or can't be decoded, a `cover.jpg`, `folder.jpg` or `front.jpg` (or `.jpeg`, any case) in the song's folder or its parent folder is used. Baseline JPEG and non-interlaced 8-bit PNG (gray, RGB, palette, with or without alpha, up to 1600 px wide) are decoded, also as `cover.png`, `folder.png` or `front.png`; progressive JPEG is decoded at the same size as baseline by adding every coefficient straight into the reduced picture (the refinement passes are skipped, which costs a little fine texture); interlaced and 16-bit PNG, CMYK and arithmetic-coded JPEG show the colored placeholder. PNG decoding borrows 32 KB from the unused end of the library name memory, so it needs that much free there (the scan screen prints "Name memory free"). Covers are decoded on demand into a cache in the second core's RAM (one 160 px, eight 104 px) and are not saved between screens.
 
 ## Controls
 
@@ -106,7 +106,7 @@ Initialised mutable globals are not allowed: there is no `.data` copy at startup
 
 Tapping Power turns the screen off; tapping it again shows the lock screen. With music queued it
 shows the cover, title, artist, progress and whether it is playing. On the lock screen: keep scrolling
-the wheel (either way, six clicks, a bar shows the progress; it resets after 2.5 s without scrolling) to unlock, tap OK to play or pause, double-tap OK for the next song; the volume
+the wheel (either way, 18 clicks, a bar shows the progress; it resets after 2.5 s without scrolling) to unlock, tap OK to play or pause, double-tap OK for the next song; the volume
 keys work as usual. Keys do nothing while the screen is off.
 
 ## Settings screen

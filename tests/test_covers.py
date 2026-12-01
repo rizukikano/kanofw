@@ -18,7 +18,7 @@ from test_tags import flac_file  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 TOOL = ROOT / "build" / "covers_tool.exe"
 SOURCES = ["library/covers.c", "library/library_view.c", "library/index.c", "media/tags.c",
-           "media/text.c", "media/jpeg.c", "media/png.c", "fs/fat.c", "ui/gfx.c"]
+           "media/text.c", "media/jpeg.c", "media/jpeg_tables.c", "media/png.c", "fs/fat.c", "ui/gfx.c"]
 COLORS = [(200, 30, 30), (30, 200, 30), (30, 30, 200), (200, 200, 30), (200, 30, 200),
           (30, 200, 200), (240, 240, 240), (120, 60, 20), (60, 120, 220), (220, 140, 60)]
 NO_PICTURE, PROGRESSIVE, FOLDER_ART, PNG_ART, PNG_FOLDER_ART = 10, 11, 12, 13, 14
@@ -153,12 +153,12 @@ class CoversTest(unittest.TestCase):
         self.assertEqual(lines, [f"want {UNSUPPORTED_ART} L: none", "service: 0",
                                  f"want {UNSUPPORTED_ART} L: none", "wanted: 0"])
 
-    def test_progressive_cover_is_shown_at_one_eighth_of_its_size(self):
+    def test_progressive_cover_is_decoded_at_full_slot_size(self):
         lines = self.run_steps(f"want:{PROGRESSIVE}:L", "service", f"want:{PROGRESSIVE}:L")
         prefix, _, values = lines[2].partition(": side ")
         self.assertEqual(prefix, f"want {PROGRESSIVE} L")
         side, _, *rgb = values.split()
-        self.assertEqual(int(side), 25)
+        self.assertEqual(int(side), 160)
         for got in rgb:
             self.assertLess(abs(int(got) - 9), 9)
 

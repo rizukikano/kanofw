@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "jpeg_tables.h"
+
 enum {
     INPUT_BYTES = 2048,
     MAX_SIDE = 160,
@@ -18,7 +20,12 @@ enum {
     MARKER_SOF0 = 0xC0,
     MARKER_SOF1 = 0xC1,
     MARKER_SOF2 = 0xC2,
-    MAX_DC_SHIFT = 13,
+    HALF_SIDE = MAX_SIDE / 2,
+    MAX_SHIFT = 13,
+    LAST_COEFFICIENT = 63,
+    BASIS_SHIFT = 14,
+    SUM_SHIFT = 4,
+    VALUE_LIMIT = 32767,
     MARKER_APP14 = 0xEE,
     MARKER_RST0 = 0xD0,
     MARKER_RST7 = 0xD7
@@ -43,6 +50,37 @@ typedef struct Component {
     int32_t dc;
 } Component;
 
+typedef struct Plane {
+    int16_t *wide;
+    int8_t *narrow;
+    int width;
+    int step;
+    int span_x;
+    int span_y;
+    int detail_x;
+    int detail_y;
+    int blocks_wide;
+    int blocks_high;
+} Plane;
+
+typedef struct Target {
+    int x0;
+    int x1;
+    int y0;
+    int y1;
+    int left;
+    int top;
+} Target;
+
+typedef struct Scan {
+    Component *members[MAX_COMPONENTS];
+    int count;
+    int first;
+    int last;
+    int high;
+    int low;
+} Scan;
+
 typedef struct Decoder {
     const ByteSource *source;
     uint32_t position;
@@ -65,7 +103,10 @@ typedef struct Decoder {
     int restart_interval;
     bool rgb;
     bool progressive;
-    int dc_shift;
+    bool planned;
+    uint8_t dc_seen;
+    int eob_run;
+    Plane planes[MAX_COMPONENTS];
     int scale;
     int block_size;
     int crop;
@@ -84,6 +125,17 @@ static const uint8_t ZIGZAG[BLOCK] = {
 };
 
 static Decoder decoder;
+static uint8_t *scratch;
+
+uint32_t jpeg_scratch_needed(void)
+{
+    return 2 * HALF_SIDE * HALF_SIDE;
+}
+
+void jpeg_set_scratch(void *memory, uint32_t bytes)
+{
+    scratch = bytes >= jpeg_scratch_needed() ? memory : NULL;
+}
 
 static bool refill(Decoder *d)
 {
@@ -320,22 +372,14 @@ static JpegResult read_scan_header(Decoder *d, uint32_t length)
         uint8_t tables = next_byte(d);
         component->dc_table = tables >> 4;
         component->ac_table = tables & 0xF;
-        bool ac_missing = !d->progressive && !d->ac[component->ac_table].defined;
         if (id != component->id || component->dc_table > 1 || component->ac_table > 1 ||
-            !d->dc[component->dc_table].defined || ac_missing ||
+            !d->dc[component->dc_table].defined || !d->ac[component->ac_table].defined ||
             !d->quant_defined[component->quant]) {
             return JPEG_CORRUPT;
         }
     }
-    uint8_t first = next_byte(d);
-    uint8_t last = next_byte(d);
-    uint8_t approximation = next_byte(d);
-    if (!d->progressive) {
-        return JPEG_OK;
-    }
-    d->dc_shift = approximation & 0xF;
-    bool first_dc_scan = first == 0 && last == 0 && approximation >> 4 == 0;
-    return first_dc_scan && d->dc_shift <= MAX_DC_SHIFT ? JPEG_OK : JPEG_UNSUPPORTED;
+    skip_bytes(d, 3);
+    return JPEG_OK;
 }
 
 static int32_t clamp_coefficient(int32_t value)
@@ -359,12 +403,7 @@ static bool decode_block(Decoder *d, Component *component, int32_t coefficients[
     }
     component->dc += receive_extend(d, size);
     component->dc = component->dc < -32768 ? -32768 : component->dc > 32767 ? 32767 : component->dc;
-    int64_t scaled = (int64_t)component->dc * (1 << d->dc_shift) * quant[0];
-    scaled = scaled > INT32_MAX ? INT32_MAX : scaled < -INT32_MAX ? -INT32_MAX : scaled;
-    coefficients[0] = clamp_coefficient((int32_t)scaled);
-    if (d->progressive) {
-        return !d->failed;
-    }
+    coefficients[0] = clamp_coefficient(component->dc * quant[0]);
     for (int index = 1; index < BLOCK;) {
         int symbol = decode_symbol(d, ac);
         int run = symbol >> 4;
@@ -472,6 +511,13 @@ static uint16_t pack_pixel(int32_t red, int32_t green, int32_t blue)
                       clamp_pixel(blue) >> 3);
 }
 
+static uint16_t ycc_pixel(int32_t luma, int32_t cb, int32_t cr)
+{
+    return pack_pixel(luma + ((91881 * cr + 32768) >> 16),
+                      luma - ((22554 * cb + 46802 * cr + 32768) >> 16),
+                      luma + ((116130 * cb + 32768) >> 16));
+}
+
 static uint16_t mcu_pixel(const Decoder *d, int x, int y)
 {
     const Component *luma = &d->components[0];
@@ -485,11 +531,7 @@ static uint16_t mcu_pixel(const Decoder *d, int x, int y)
     if (d->rgb) {
         return pack_pixel(first, second, third);
     }
-    int32_t cb = second - 128;
-    int32_t cr = third - 128;
-    return pack_pixel(first + ((91881 * cr + 32768) >> 16),
-                      first - ((22554 * cb + 46802 * cr + 32768) >> 16),
-                      first + ((116130 * cb + 32768) >> 16));
+    return ycc_pixel(first, second - 128, third - 128);
 }
 
 static int first_at_least(const uint16_t *sources, int count, int start, int value)
@@ -514,7 +556,7 @@ static void emit_mcu(const Decoder *d, const JpegOutput *output, int left, int t
     }
 }
 
-static bool restart(Decoder *d, int expected)
+static void find_marker(Decoder *d)
 {
     d->bits = 0;
     d->bit_count = 0;
@@ -524,10 +566,16 @@ static bool restart(Decoder *d, int expected)
             d->marker = following != 0 && following != 0xFF ? following : 0;
         }
     }
+}
+
+static bool restart(Decoder *d, int expected)
+{
+    find_marker(d);
     if (d->marker != MARKER_RST0 + (expected & 7)) {
         return false;
     }
     d->marker = 0;
+    d->eob_run = 0;
     for (int index = 0; index < d->component_count; index++) {
         d->components[index].dc = 0;
     }
@@ -569,7 +617,7 @@ static void plan_output(Decoder *d, JpegOutput *output)
 {
     int shortest = d->width < d->height ? d->width : d->height;
     d->scale = 8;
-    while (!d->progressive && d->scale > 1 && shortest / d->scale < output->max_side) {
+    while (d->scale > 1 && shortest / d->scale < output->max_side) {
         d->scale /= 2;
     }
     d->block_size = 8 / d->scale;
@@ -584,6 +632,322 @@ static void plan_output(Decoder *d, JpegOutput *output)
         d->column_source[index] = (uint16_t)(d->crop_x + offset);
         d->row_source[index] = (uint16_t)(d->crop_y + offset);
     }
+}
+
+static int first_target(const uint16_t *sources, int count, int step, int value)
+{
+    int low = 0;
+    int high = count;
+    while (low < high) {
+        int middle = (low + high) / 2;
+        if (sources[middle * step] < value) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    return low;
+}
+
+static Target locate(const Decoder *d, const Plane *plane, int block_x, int block_y)
+{
+    Target target = {.left = block_x * plane->span_x, .top = block_y * plane->span_y};
+    target.x0 = first_target(d->column_source, plane->width, plane->step, target.left);
+    target.x1 = first_target(d->column_source, plane->width, plane->step,
+                             target.left + plane->span_x);
+    target.y0 = first_target(d->row_source, plane->width, plane->step, target.top);
+    target.y1 = first_target(d->row_source, plane->width, plane->step, target.top + plane->span_y);
+    return target;
+}
+
+static void add_coefficient(const Decoder *d, const Plane *plane, const Target *target,
+                            int position, int64_t value)
+{
+    value = value > VALUE_LIMIT ? VALUE_LIMIT : value < -VALUE_LIMIT ? -VALUE_LIMIT : value;
+    const int16_t *across = JPEG_BASIS[position & 7] + plane->detail_x - 1;
+    const int16_t *down = JPEG_BASIS[position >> 3] + plane->detail_y - 1;
+    for (int y = target->y0; y < target->y1; y++) {
+        int inside_y = d->row_source[y * plane->step] - target->top;
+        int32_t weight_y = down[inside_y * plane->detail_y / plane->span_y];
+        for (int x = target->x0; x < target->x1 && weight_y != 0; x++) {
+            int inside_x = d->column_source[x * plane->step] - target->left;
+            int32_t weight = weight_y * across[inside_x * plane->detail_x / plane->span_x] /
+                             (1 << BASIS_SHIFT);
+            int32_t amount = ((int32_t)value * weight) / (1 << (BASIS_SHIFT - SUM_SHIFT));
+            int index = y * plane->width + x;
+            if (plane->wide != NULL) {
+                int32_t sum = plane->wide[index] + amount;
+                plane->wide[index] = (int16_t)(sum > INT16_MAX ? INT16_MAX : sum < -INT16_MAX ? -INT16_MAX : sum);
+            } else {
+                int32_t sum = plane->narrow[index] + amount / (1 << SUM_SHIFT);
+                plane->narrow[index] = (int8_t)(sum > INT8_MAX ? INT8_MAX : sum < -INT8_MAX ? -INT8_MAX : sum);
+            }
+        }
+    }
+}
+
+static bool progressive_block(Decoder *d, const Scan *scan, Component *component, int block_x,
+                              int block_y)
+{
+    const Plane *plane = &d->planes[component - d->components];
+    const uint16_t *quant = d->quant[component->quant];
+    Target target = locate(d, plane, block_x, block_y);
+    int64_t unit = (int64_t)1 << scan->low;
+    if (scan->first == 0) {
+        int64_t value;
+        if (scan->high == 0) {
+            int size = decode_symbol(d, &d->dc[component->dc_table]);
+            if (size > 11) {
+                return false;
+            }
+            component->dc += receive_extend(d, size);
+            value = (int64_t)component->dc * unit;
+        } else {
+            value = peek_bits(d, 1) != 0 ? unit : 0;
+            drop_bits(d, 1);
+        }
+        add_coefficient(d, plane, &target, 0, value * quant[0]);
+        return !d->failed;
+    }
+    if (d->eob_run > 0) {
+        d->eob_run--;
+        return true;
+    }
+    for (int index = scan->first; index <= scan->last; index++) {
+        int symbol = decode_symbol(d, &d->ac[component->ac_table]);
+        int run = symbol >> 4;
+        int size = symbol & 0xF;
+        if (size == 0) {
+            if (run == 15) {
+                index += 15;
+                continue;
+            }
+            d->eob_run = (1 << run) - 1;
+            if (run != 0) {
+                d->eob_run += (int)peek_bits(d, run);
+                drop_bits(d, run);
+            }
+            break;
+        }
+        index += run;
+        if (index > scan->last || d->failed) {
+            return false;
+        }
+        int64_t value = receive_extend(d, size) * unit;
+        value += value > 0 ? unit / 2 : -(unit / 2);
+        add_coefficient(d, plane, &target, ZIGZAG[index], value * quant[index]);
+    }
+    return !d->failed;
+}
+
+static JpegResult progressive_blocks(Decoder *d, const Scan *scan, JpegOutput *output)
+{
+    const Component *luma = &d->components[0];
+    bool interleaved = scan->count > 1;
+    const Plane *alone = &d->planes[scan->members[0] - d->components];
+    int columns = interleaved ? (d->width + 8 * luma->h - 1) / (8 * luma->h) : alone->blocks_wide;
+    int rows = interleaved ? (d->height + 8 * luma->v - 1) / (8 * luma->v) : alone->blocks_high;
+    int done = 0;
+    for (int row = 0; row < rows; row++) {
+        if (output->keep_going != NULL && !output->keep_going(output->context)) {
+            return JPEG_ABORTED;
+        }
+        for (int column = 0; column < columns; column++, done++) {
+            if (d->restart_interval != 0 && done != 0 && done % d->restart_interval == 0 &&
+                !restart(d, done / d->restart_interval - 1)) {
+                d->failed = true;
+                return JPEG_OK;
+            }
+            for (int member = 0; member < scan->count; member++) {
+                Component *component = scan->members[member];
+                int across = interleaved ? component->h : 1;
+                int down = interleaved ? component->v : 1;
+                for (int block = 0; block < across * down; block++) {
+                    if (!progressive_block(d, scan, component, column * across + block % across,
+                                           row * down + block / across)) {
+                        d->failed = true;
+                        return JPEG_OK;
+                    }
+                }
+            }
+        }
+    }
+    return JPEG_OK;
+}
+
+static bool read_progressive_header(Decoder *d, uint32_t length, Scan *scan)
+{
+    scan->count = next_byte(d);
+    if (scan->count < 1 || scan->count > d->component_count ||
+        length != 4 + 2u * (uint32_t)scan->count) {
+        return false;
+    }
+    for (int member = 0; member < scan->count; member++) {
+        uint8_t id = next_byte(d);
+        uint8_t tables = next_byte(d);
+        Component *found = NULL;
+        for (int index = 0; index < d->component_count; index++) {
+            if (d->components[index].id == id) {
+                found = &d->components[index];
+            }
+        }
+        if (found == NULL || tables >> 4 > 1 || (tables & 0xF) > 1 ||
+            !d->quant_defined[found->quant]) {
+            return false;
+        }
+        found->dc_table = tables >> 4;
+        found->ac_table = tables & 0xF;
+        scan->members[member] = found;
+    }
+    scan->first = next_byte(d);
+    scan->last = next_byte(d);
+    uint8_t approximation = next_byte(d);
+    scan->high = approximation >> 4;
+    scan->low = approximation & 0xF;
+    bool spectrum_ok = scan->first == 0 ? scan->last == 0
+                                        : scan->count == 1 && scan->last >= scan->first &&
+                                              scan->last <= LAST_COEFFICIENT;
+    if (d->failed || !spectrum_ok || scan->low > MAX_SHIFT) {
+        return false;
+    }
+    for (int member = 0; member < scan->count; member++) {
+        const Component *component = scan->members[member];
+        bool needs_dc = scan->first == 0 && scan->high == 0;
+        bool needs_ac = scan->first != 0 && scan->high == 0;
+        if ((needs_dc && !d->dc[component->dc_table].defined) ||
+            (needs_ac && !d->ac[component->ac_table].defined)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void plan_planes(Decoder *d, JpegOutput *output)
+{
+    const Component *luma = &d->components[0];
+    int half = (output->side + 1) / 2;
+    for (int index = 0; index < d->component_count; index++) {
+        const Component *component = &d->components[index];
+        Plane *plane = &d->planes[index];
+        plane->span_x = d->block_size * luma->h / component->h;
+        plane->span_y = d->block_size * luma->v / component->v;
+        plane->detail_x = plane->span_x < 8 ? plane->span_x : 8;
+        plane->detail_y = plane->span_y < 8 ? plane->span_y : 8;
+        plane->blocks_wide = ((d->width * component->h + luma->h - 1) / luma->h + 7) / 8;
+        plane->blocks_high = ((d->height * component->v + luma->v - 1) / luma->v + 7) / 8;
+        plane->step = index == 0 ? 1 : 2;
+        plane->width = index == 0 ? output->side : half;
+        plane->wide = index == 0 ? (int16_t *)output->pixels : NULL;
+        plane->narrow = index == 0 ? NULL
+                                   : (int8_t *)scratch + (index - 1) * HALF_SIDE * HALF_SIDE;
+    }
+    memset(output->pixels, 0, (size_t)output->side * (size_t)output->side * sizeof output->pixels[0]);
+    if (d->component_count > 1) {
+        memset(scratch, 0, jpeg_scratch_needed());
+    }
+    d->planned = true;
+}
+
+static JpegResult progressive_scan(Decoder *d, uint32_t length, JpegOutput *output, bool *enough)
+{
+    Scan scan;
+    if (!read_progressive_header(d, length, &scan)) {
+        return JPEG_CORRUPT;
+    }
+    if (!d->planned) {
+        plan_output(d, output);
+        plan_planes(d, output);
+    }
+    uint8_t every = (uint8_t)((1u << d->component_count) - 1);
+    bool refines_detail = scan.first != 0 && scan.high != 0;
+    if (scan.first != 0 && d->block_size == 1 && d->dc_seen == every) {
+        *enough = true;
+        return JPEG_OK;
+    }
+    if (refines_detail || (scan.first != 0 && d->block_size == 1)) {
+        return JPEG_OK;
+    }
+    d->bits = 0;
+    d->bit_count = 0;
+    d->marker = 0;
+    d->eob_run = 0;
+    for (int member = 0; member < scan.count; member++) {
+        scan.members[member]->dc = 0;
+        if (scan.first == 0) {
+            d->dc_seen |= (uint8_t)(1u << (scan.members[member] - d->components));
+        }
+    }
+    return progressive_blocks(d, &scan, output);
+}
+
+static void finish_progressive(const Decoder *d, JpegOutput *output)
+{
+    int side = output->side;
+    const Plane *blue = &d->planes[1];
+    const Plane *red = &d->planes[2];
+    const int16_t *sums = (const int16_t *)output->pixels;
+    for (int y = 0; y < side; y++) {
+        for (int x = 0; x < side; x++) {
+            int index = y * side + x;
+            int32_t luma = (sums[index] + (1 << (SUM_SHIFT - 1))) / (1 << SUM_SHIFT) + 128;
+            if (d->component_count == 1) {
+                output->pixels[index] = pack_pixel(luma, luma, luma);
+                continue;
+            }
+            int chroma = (y / 2) * blue->width + x / 2;
+            output->pixels[index] = ycc_pixel(luma, blue->narrow[chroma], red->narrow[chroma]);
+        }
+    }
+}
+
+static uint8_t following_marker(Decoder *d)
+{
+    uint8_t marker;
+    do {
+        find_marker(d);
+        marker = d->marker;
+        d->marker = 0;
+    } while (!d->failed && marker >= MARKER_RST0 && marker <= MARKER_RST7);
+    return d->failed ? 0 : marker;
+}
+
+static JpegResult decode_progressive(Decoder *d, uint32_t length, JpegOutput *output)
+{
+    if (d->rgb || (d->component_count > 1 && scratch == NULL)) {
+        return JPEG_UNSUPPORTED;
+    }
+    uint8_t marker = MARKER_SOS;
+    bool enough = false;
+    while (!enough) {
+        if (marker == MARKER_SOS) {
+            JpegResult result = progressive_scan(d, length, output, &enough);
+            if (result != JPEG_OK) {
+                return d->dc_seen != 0 && result == JPEG_CORRUPT ? JPEG_OK : result;
+            }
+        } else if (marker == MARKER_DHT) {
+            if (!read_huffman_tables(d, length)) {
+                break;
+            }
+        } else if (marker == MARKER_DRI && length == 2) {
+            d->restart_interval = (int)next_u16(d);
+        } else {
+            skip_bytes(d, length);
+        }
+        marker = following_marker(d);
+        if (marker == 0 || marker == MARKER_EOI) {
+            break;
+        }
+        length = next_u16(d);
+        if (length < 2 || d->failed) {
+            break;
+        }
+        length -= 2;
+    }
+    if (d->dc_seen == 0) {
+        return JPEG_CORRUPT;
+    }
+    finish_progressive(d, output);
+    return JPEG_OK;
 }
 
 static JpegResult read_segment(Decoder *d, uint8_t marker, JpegOutput *output, bool *finished)
@@ -618,6 +982,10 @@ static JpegResult read_segment(Decoder *d, uint8_t marker, JpegOutput *output, b
         d->rgb = memcmp(adobe, "Adobe", 5) == 0 && adobe[11] == 0;
         skip_bytes(d, length - 12);
         return JPEG_OK;
+    }
+    if (marker == MARKER_SOS && d->progressive) {
+        *finished = true;
+        return decode_progressive(d, length, output);
     }
     if (marker == MARKER_SOS) {
         JpegResult result = read_scan_header(d, length);

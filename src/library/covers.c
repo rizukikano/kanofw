@@ -41,17 +41,26 @@ static uint32_t epoch;
 static FatEntry file;
 static TrackTags tags;
 
+static uint32_t decoder_scratch_bytes(void)
+{
+    uint32_t png = png_memory_needed();
+    uint32_t jpeg = jpeg_scratch_needed();
+    return ((png > jpeg ? png : jpeg) + 7u) & ~7u;
+}
+
 uint32_t covers_memory_needed(void)
 {
-    return (LARGE_PIXELS + SMALL_SLOTS * SMALL_PIXELS) * sizeof(uint16_t) + png_memory_needed();
+    return (LARGE_PIXELS + SMALL_SLOTS * SMALL_PIXELS) * sizeof(uint16_t) + decoder_scratch_bytes();
 }
 
 void covers_set_memory(void *memory, uint32_t bytes)
 {
     pixel_memory = bytes >= covers_memory_needed() ? memory : NULL;
     uint32_t pixel_bytes = (LARGE_PIXELS + SMALL_SLOTS * SMALL_PIXELS) * (uint32_t)sizeof(uint16_t);
-    png_set_memory(pixel_memory != NULL ? (uint8_t *)memory + pixel_bytes : NULL,
-                   pixel_memory != NULL ? png_memory_needed() : 0);
+    uint8_t *decoder_scratch = pixel_memory != NULL ? (uint8_t *)memory + pixel_bytes : NULL;
+    uint32_t scratch_bytes = pixel_memory != NULL ? decoder_scratch_bytes() : 0;
+    png_set_memory(decoder_scratch, scratch_bytes);
+    jpeg_set_scratch(decoder_scratch, scratch_bytes);
     covers_reset();
 }
 

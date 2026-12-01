@@ -647,7 +647,7 @@ static void on_wheel(App *app, int steps)
 }
 
 enum {
-    UNLOCK_STEPS = 6,
+    UNLOCK_STEPS = 18,
     UNLOCK_IDLE_MS = 2500
 };
 

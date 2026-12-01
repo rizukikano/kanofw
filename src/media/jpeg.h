@@ -20,5 +20,7 @@ typedef struct JpegOutput {
     void *context;
 } JpegOutput;
 
+uint32_t jpeg_scratch_needed(void);
+void jpeg_set_scratch(void *memory, uint32_t bytes);
 JpegResult jpeg_decode_square(const ByteSource *source, uint32_t offset, uint32_t length,
                               JpegOutput *output);

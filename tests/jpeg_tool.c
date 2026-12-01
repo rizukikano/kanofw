@@ -37,6 +37,9 @@ static bool keep_going(void *context)
 int main(int argc, char **argv)
 {
     static uint16_t pixels[160 * 160 + 64];
+    static uint8_t chroma_scratch[2 * 80 * 80 + 64];
+    memset(chroma_scratch, 0x5A, sizeof chroma_scratch);
+    jpeg_set_scratch(chroma_scratch, 2 * 80 * 80);
     if (argc < 3) {
         return 64;
     }
@@ -67,7 +70,7 @@ int main(int argc, char **argv)
         JpegResult result = jpeg_decode_square(&source, 0, memory.size, &output);
         free(memory.data);
         for (int guard = 0; guard < 64; guard++) {
-            if (pixels[160 * 160 + guard] != 0xBEEF) {
+            if (pixels[160 * 160 + guard] != 0xBEEF || chroma_scratch[2 * 80 * 80 + guard] != 0x5A) {
                 return 9;
             }
         }
