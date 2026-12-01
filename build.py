@@ -57,6 +57,9 @@ def main():
     if not save_file.exists():
         save_file.parent.mkdir(parents=True, exist_ok=True)
         save_file.write_bytes(bytes(8192))
+    library_file = OUT / "sdcard" / "neofw.lib"
+    if not library_file.exists():
+        library_file.write_bytes(bytes(524288))
     mode = ["--standalone"] if args.standalone else ["--stock", str(args.stock)]
     subprocess.run([sys.executable, str(ROOT / "tools" / "pack.py"), "--elf", str(elf), *mode,
                     "--output", str(image), "--version", str(args.version)], check=True)

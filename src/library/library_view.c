@@ -67,14 +67,18 @@ static bool name_pool_works(void)
     return true;
 }
 
-LibraryLoad library_view_load(Fat *fat, IndexProgress progress, void *context)
+LibraryLoad library_view_load(Fat *fat, const LibraryDevice *saved, IndexProgress progress,
+                              void *context)
 {
     card = fat;
     covers_reset();
     data.pool = name_pool;
     data.pool_size = NAME_POOL_BYTES;
     if (data.tracks == NULL || !name_pool_works()) {
-        return (LibraryLoad){false, false, 0};
+        return (LibraryLoad){false, false, 0, LIBRARY_NO_FILE};
+    }
+    if (saved != NULL && library_file_load(&data, index_signature(fat), saved)) {
+        return (LibraryLoad){true, data.truncated, data.track_count, LIBRARY_LOADED};
     }
     index_build(&data, fat, progress, context);
     for (int position = 0; position < data.album_count; position++) {
@@ -82,7 +86,12 @@ LibraryLoad library_view_load(Fat *fat, IndexProgress progress, void *context)
         album->original = cover_top(hash_text(index_text(&data, album->title),
                                               index_text(&data, data.artists[album->artist].text)));
     }
-    return (LibraryLoad){true, data.truncated, data.track_count};
+    LibrarySaved state = LIBRARY_NO_FILE;
+    if (saved != NULL) {
+        state = library_file_store(&data, data.signature, saved) ? LIBRARY_STORED
+                                                                 : LIBRARY_STORE_FAILED;
+    }
+    return (LibraryLoad){true, data.truncated, data.track_count, state};
 }
 
 uint8_t *library_view_spare(uint32_t *bytes)

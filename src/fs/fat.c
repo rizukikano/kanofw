@@ -343,6 +343,7 @@ static void fill_fat_entry(const Fat *fat, const uint8_t *raw, const LongName *n
         copy_short_name(raw, entry->name);
     }
     entry->size = read_u32(raw + 28);
+    entry->modified = read_u32(raw + 22);
     entry->first_cluster = (uint32_t)read_u16(raw + 26) |
                            (fat->kind == FAT_KIND_FAT32 ? (uint32_t)read_u16(raw + 20) << 16 : 0);
     entry->is_directory = (raw[11] & ATTR_DIRECTORY) != 0;
@@ -379,6 +380,7 @@ static void start_exfat_set(ExfatSet *set, const uint8_t *raw, FatEntry *entry)
     set->stream_seen = false;
     set->name = name_writer(entry->name);
     entry->is_directory = (read_u16(raw + 4) & ATTR_DIRECTORY) != 0;
+    entry->modified = read_u32(raw + 12);
 }
 
 static void read_exfat_stream(ExfatSet *set, const uint8_t *raw, FatEntry *entry)

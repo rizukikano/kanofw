@@ -1,0 +1,140 @@
+#include "library_file.h"
+
+#include <stddef.h>
+#include <string.h>
+
+enum {
+    MAGIC = 0x4C57464E,
+    VERSION = 1,
+    LAYOUT = sizeof(IndexTrack) | sizeof(IndexAlbum) << 8 | sizeof(IndexName) << 16,
+    HASH_SEED = 2166136261u,
+    HASH_PRIME = 16777619u
+};
+
+typedef struct Header {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t layout;
+    uint32_t signature;
+    uint32_t tracks;
+    uint32_t albums;
+    uint32_t artists;
+    uint32_t genres;
+    uint32_t pool_used;
+    uint32_t files_seen;
+    uint32_t truncated;
+    uint32_t hash;
+} Header;
+
+typedef struct Stream {
+    const LibraryDevice *device;
+    uint32_t sector;
+    uint32_t fill;
+    uint32_t hash;
+    bool writing;
+    bool ok;
+} Stream;
+
+static uint8_t block[LIBRARY_SECTOR_BYTES];
+
+static void move_block(Stream *stream)
+{
+    const LibraryDevice *device = stream->device;
+    stream->ok = stream->sector < device->sectors &&
+                 (stream->writing ? device->write(device->context, stream->sector, block)
+                                  : device->read(device->context, stream->sector, block));
+    stream->sector++;
+    stream->fill = 0;
+}
+
+static void transfer(Stream *stream, void *data, uint32_t length)
+{
+    uint8_t *bytes = data;
+    while (length > 0 && stream->ok) {
+        if (!stream->writing && stream->fill == LIBRARY_SECTOR_BYTES) {
+            move_block(stream);
+            continue;
+        }
+        uint32_t room = LIBRARY_SECTOR_BYTES - stream->fill;
+        uint32_t take = length < room ? length : room;
+        if (stream->writing) {
+            memcpy(block + stream->fill, bytes, take);
+        } else {
+            memcpy(bytes, block + stream->fill, take);
+        }
+        for (uint32_t index = 0; index < take; index++) {
+            stream->hash = (stream->hash ^ bytes[index]) * HASH_PRIME;
+        }
+        stream->fill += take;
+        bytes += take;
+        length -= take;
+        if (stream->writing && stream->fill == LIBRARY_SECTOR_BYTES) {
+            move_block(stream);
+        }
+    }
+}
+
+static uint32_t sealed(uint32_t hash, const Header *header)
+{
+    const uint8_t *bytes = (const uint8_t *)header;
+    for (uint32_t index = 0; index < offsetof(Header, hash); index++) {
+        hash = (hash ^ bytes[index]) * HASH_PRIME;
+    }
+    return hash;
+}
+
+static void transfer_index(Stream *stream, LibraryIndex *index)
+{
+    transfer(stream, index->tracks, (uint32_t)index->track_count * sizeof index->tracks[0]);
+    transfer(stream, index->albums, (uint32_t)index->album_count * sizeof index->albums[0]);
+    transfer(stream, index->artists, (uint32_t)index->artist_count * sizeof index->artists[0]);
+    transfer(stream, index->genres, (uint32_t)index->genre_count * sizeof index->genres[0]);
+    transfer(stream, index->pool, index->pool_used);
+}
+
+bool library_file_load(LibraryIndex *index, uint32_t signature, const LibraryDevice *device)
+{
+    Header header;
+    if (device->sectors == 0 || !device->read(device->context, 0, block)) {
+        return false;
+    }
+    memcpy(&header, block, sizeof header);
+    if (header.magic != MAGIC || header.version != VERSION || header.layout != LAYOUT ||
+        header.signature != signature || header.tracks > INDEX_MAX_TRACKS ||
+        header.albums > INDEX_MAX_ALBUMS || header.artists > INDEX_MAX_ARTISTS ||
+        header.genres > INDEX_MAX_GENRES || header.pool_used > index->pool_size) {
+        return false;
+    }
+    index->track_count = (int)header.tracks;
+    index->album_count = (int)header.albums;
+    index->artist_count = (int)header.artists;
+    index->genre_count = (int)header.genres;
+    index->pool_used = header.pool_used;
+    index->files_seen = header.files_seen;
+    index->truncated = header.truncated != 0;
+    index->signature = signature;
+    Stream stream = {device, 1, LIBRARY_SECTOR_BYTES, HASH_SEED, false, true};
+    transfer_index(&stream, index);
+    return stream.ok && sealed(stream.hash, &header) == header.hash;
+}
+
+bool library_file_store(LibraryIndex *index, uint32_t signature, const LibraryDevice *device)
+{
+    Stream stream = {device, 1, 0, HASH_SEED, true, true};
+    transfer_index(&stream, index);
+    if (stream.ok && stream.fill > 0) {
+        memset(block + stream.fill, 0, LIBRARY_SECTOR_BYTES - stream.fill);
+        move_block(&stream);
+    }
+    if (!stream.ok) {
+        return false;
+    }
+    Header header = {MAGIC, VERSION, LAYOUT, signature, (uint32_t)index->track_count,
+                     (uint32_t)index->album_count, (uint32_t)index->artist_count,
+                     (uint32_t)index->genre_count, index->pool_used, index->files_seen,
+                     index->truncated ? 1u : 0u, 0};
+    header.hash = sealed(stream.hash, &header);
+    memset(block, 0, sizeof block);
+    memcpy(block, &header, sizeof header);
+    return device->write(device->context, 0, block);
+}

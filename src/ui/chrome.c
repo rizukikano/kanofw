@@ -1,6 +1,7 @@
 #include "format.h"
 
 #include "device.h"
+#include "wireless.h"
 #include "ui.h"
 
 enum {
@@ -45,6 +46,11 @@ void chrome_battery(Canvas *canvas)
     char text[8];
     text_format(text, sizeof text, "%u%%", (unsigned)battery.percent);
     gfx_text_right(canvas, &FONT_SMALL, body_x - 4, body_y - 1, text, COLOR_TEXT_2);
+    WirelessState wireless = wireless_state();
+    if (wireless != WIRELESS_OFF && wireless != WIRELESS_NO_REPLY) {
+        gfx_icon(canvas, &ICON_BLUETOOTH_16, body_x - 22 - gfx_text_width(&FONT_SMALL, text),
+                 body_y - 3, wireless == WIRELESS_CONNECTED ? COLOR_TEXT : COLOR_TEXT_2);
+    }
 }
 
 void chrome_header(App *app, Canvas *canvas)

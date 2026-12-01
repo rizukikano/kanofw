@@ -9,7 +9,9 @@
 #define UNKNOWN_ALBUM "Unknown album"
 
 enum {
-    WINDOW_BYTES = 8192
+    WINDOW_BYTES = 8192,
+    SIGNATURE_SEED = 2166136261u,
+    SIGNATURE_PRIME = 16777619u
 };
 
 typedef struct FileSource {
@@ -26,8 +28,12 @@ typedef struct Scan {
     Fat *fat;
     IndexProgress progress;
     void *context;
+    uint32_t signature;
+    bool walk_only;
     TrackTags tags;
 } Scan;
+
+static Scan scan_state;
 
 typedef int (*Compare)(const void *a, const void *b, const LibraryIndex *index);
 
@@ -289,6 +295,23 @@ static void give_folder_image(LibraryIndex *index, int first_track, uint32_t clu
     }
 }
 
+static void mix_value(Scan *scan, uint32_t value)
+{
+    for (int shift = 0; shift < 32; shift += 8) {
+        scan->signature = (scan->signature ^ (value >> shift & 0xFFu)) * SIGNATURE_PRIME;
+    }
+}
+
+static void mix_entry(Scan *scan, const FatEntry *entry)
+{
+    for (const char *name = entry->name; *name != '\0'; name++) {
+        scan->signature = (scan->signature ^ (uint8_t)*name) * SIGNATURE_PRIME;
+    }
+    mix_value(scan, entry->size);
+    mix_value(scan, entry->first_cluster);
+    mix_value(scan, entry->modified);
+}
+
 static void scan_folder(Scan *scan, const FatEntry *folder, int depth)
 {
     FatDir dir;
@@ -296,7 +319,7 @@ static void scan_folder(Scan *scan, const FatEntry *folder, int depth)
     if (!fat_open_dir(scan->fat, folder, &dir)) {
         return;
     }
-    int first_track = scan->index->track_count;
+    int first_track = scan->walk_only ? 0 : scan->index->track_count;
     int image_rank = -1;
     uint32_t image_cluster = 0;
     uint32_t image_size = 0;
@@ -306,9 +329,15 @@ static void scan_folder(Scan *scan, const FatEntry *folder, int depth)
                 scan_folder(scan, &entry, depth + 1);
             }
         } else if (is_audio_name(entry.name)) {
-            add_track(scan, &entry, folder->name);
+            mix_entry(scan, &entry);
+            if (!scan->walk_only) {
+                add_track(scan, &entry, folder->name);
+            }
         } else {
             int rank = folder_image_rank(entry.name);
+            if (rank >= 0) {
+                mix_entry(scan, &entry);
+            }
             if (rank >= 0 && entry.size > 0 && (image_rank < 0 || rank < image_rank)) {
                 image_rank = rank;
                 image_cluster = entry.first_cluster;
@@ -316,7 +345,7 @@ static void scan_folder(Scan *scan, const FatEntry *folder, int depth)
             }
         }
     }
-    if (image_rank >= 0) {
+    if (image_rank >= 0 && !scan->walk_only) {
         give_folder_image(scan->index, first_track, image_cluster, image_size);
     }
 }
@@ -435,9 +464,30 @@ static void sort_albums_and_tracks(LibraryIndex *index)
     }
 }
 
+static uint32_t walk(LibraryIndex *index, Fat *fat, IndexProgress progress, void *context)
+{
+    Scan *scan = &scan_state;
+    scan->index = index;
+    scan->fat = fat;
+    scan->progress = progress;
+    scan->context = context;
+    scan->signature = SIGNATURE_SEED;
+    scan->walk_only = index == NULL;
+    FatEntry root;
+    if (fat_find(fat, "/", &root)) {
+        root.name[0] = '\0';
+        scan_folder(scan, &root, 0);
+    }
+    return scan->signature;
+}
+
+uint32_t index_signature(Fat *fat)
+{
+    return walk(NULL, fat, NULL, NULL);
+}
+
 void index_build(LibraryIndex *index, Fat *fat, IndexProgress progress, void *context)
 {
-    static Scan scan;
     index->track_count = 0;
     index->album_count = 0;
     index->artist_count = 0;
@@ -445,15 +495,7 @@ void index_build(LibraryIndex *index, Fat *fat, IndexProgress progress, void *co
     index->pool_used = 0;
     index->files_seen = 0;
     index->truncated = false;
-    scan.index = index;
-    scan.fat = fat;
-    scan.progress = progress;
-    scan.context = context;
-    FatEntry root;
-    if (fat_find(fat, "/", &root)) {
-        root.name[0] = '\0';
-        scan_folder(&scan, &root, 0);
-    }
+    index->signature = walk(index, fat, progress, context);
     sort_names(index);
     sort_albums_and_tracks(index);
 }

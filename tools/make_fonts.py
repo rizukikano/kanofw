@@ -33,7 +33,7 @@ ICONS = [
     ("expand_more", 28), ("arrow_back", 24),
     ("favorite", 16), ("favorite", 24), ("favorite_border", 24),
     ("music_note", 16), ("graphic_eq", 18), ("volume_up", 20), ("history", 24),
-    ("settings", 24), ("lock", 24),
+    ("settings", 24), ("lock", 24), ("bluetooth", 16),
 ]
 
 

@@ -57,6 +57,7 @@ typedef struct LibraryIndex {
     int genre_count;
     uint32_t pool_used;
     uint32_t files_seen;
+    uint32_t signature;
     bool truncated;
     char *pool;
     uint32_t pool_size;
@@ -65,4 +66,5 @@ typedef struct LibraryIndex {
 typedef void (*IndexProgress)(void *context, int tracks);
 
 void index_build(LibraryIndex *index, Fat *fat, IndexProgress progress, void *context);
+uint32_t index_signature(Fat *fat);
 const char *index_text(const LibraryIndex *index, uint32_t offset);

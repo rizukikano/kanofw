@@ -39,6 +39,7 @@ typedef struct FatEntry {
     char name[FAT_NAME_MAX];
     uint32_t size;
     uint32_t first_cluster;
+    uint32_t modified;
     bool is_directory;
     bool contiguous;
 } FatEntry;

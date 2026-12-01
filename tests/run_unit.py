@@ -17,6 +17,7 @@ SOURCES = {
     "test_pcm_ring": ["media/pcm_ring.c"],
     "test_save_file": ["fs/save_file.c"],
     "test_battery": ["ui/battery.c"],
+    "test_library_file": ["library/library_file.c"],
     "test_power_policy": ["ui/power_policy.c", "ui/format.c"],
     "test_usb_device": ["usb/usb_device.c"],
     "test_usb_audio": ["usb/usb_audio.c", "usb/usb_device.c"],
@@ -34,7 +35,7 @@ def main():
         subprocess.run([sys.executable, "-m", "ziglang", "cc", "-std=c11", "-O1", "-Wall",
                         "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-trap=all",
                         f"-I{ROOT / 'src' / 'ui'}", f"-I{ROOT / 'src' / 'fs'}", f"-I{ROOT / 'src' / 'media'}",
-                        f"-I{ROOT / 'src' / 'usb'}", f"-I{ROOT / 'src' / 'bt'}", "-o", str(exe), str(test), *sources],
+                        f"-I{ROOT / 'src' / 'usb'}", f"-I{ROOT / 'src' / 'library'}", f"-I{ROOT / 'src' / 'bt'}", "-o", str(exe), str(test), *sources],
                        check=True)
         result = subprocess.run([str(exe)], capture_output=True, text=True)
         print(f"{test.stem}: {result.stdout.strip()}")

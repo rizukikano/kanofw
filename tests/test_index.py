@@ -15,7 +15,7 @@ from test_tags import (MPEG1_128K, MPEG1_FRAME, flac_file, id3_text, id3v2,  # n
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
-SOURCES = ["library/index.c", "media/tags.c", "media/text.c", "fs/fat.c"]
+SOURCES = ["library/index.c", "library/library_file.c", "media/tags.c", "media/text.c", "fs/fat.c"]
 
 
 def compile_tool(name, defines=()):
@@ -80,6 +80,8 @@ TREE = {
 
 def parse(output):
     rows = [line.split("|") for line in output.decode("utf-8").splitlines()]
+    saved = [row for row in rows if row[0] == "saved"]
+    rows = [row for row in rows if row[0] != "saved"]
     summary = rows[0]
     return {
         "summary": [int(value) for value in summary[1:]],
@@ -87,7 +89,9 @@ def parse(output):
         "genres": [row[1] for row in rows if row[0] == "genre"],
         "albums": [row[1:] for row in rows if row[0] == "album"],
         "tracks": [row[1:] for row in rows if row[0] == "track"],
+        "saved": [int(value) for value in saved[0][1:]] if saved else None,
         "covers": {row[1]: int(row[2]) for row in rows if row[0] == "cover"},
+        "signature": [int(value) for row in rows if row[0] == "signature" for value in row[1:]],
     }
 
 
@@ -165,6 +169,125 @@ class IndexTest(unittest.TestCase):
         self.assertEqual(covers["Midnight Circuit"], len(b"\xFF\xD8 not audio"))
         self.assertEqual(covers["Summer Mix"], 0)
         self.assertEqual(covers["Zoo Album"], 0)
+
+    def signature_of(self, tree, name, exfat=False, patch=None):
+        image = Path(self.directory.name) / name
+        data = bytearray(build_exfat_image(tree, sectors_per_cluster=8) if exfat
+                         else build_image(tree, fat32=True, sectors_per_cluster=8))
+        if patch is not None:
+            patch(data)
+        image.write_bytes(data)
+        built, walked = self.run_index(image)["signature"]
+        self.assertEqual(built, walked)
+        return built
+
+    def test_card_signature_is_stable_and_matches_the_quick_walk(self):
+        first = self.signature_of(TREE, "same1.img")
+        self.assertEqual(first, self.signature_of(TREE, "same2.img"))
+        self.assertNotEqual(first, 0)
+
+    def test_card_signature_changes_when_music_or_a_folder_cover_changes(self):
+        base = self.signature_of(TREE, "base.img")
+        added = dict(TREE)
+        added["New.flac"] = flac("New", "Someone", "Fresh", 1)
+        renamed = {("Recording 2.wav" if key == "Recording.wav" else key): value
+                   for key, value in TREE.items()}
+        longer = dict(TREE)
+        longer["Recording.wav"] = wav_file(3)
+        cover = dict(TREE)
+        cover["cover.jpg"] = b"\xff\xd8\xff\xd9"
+        signatures = {base}
+        for index, tree in enumerate((added, renamed, longer, cover)):
+            signatures.add(self.signature_of(tree, f"changed{index}.img"))
+        self.assertEqual(len(signatures), 5)
+
+    def test_card_signature_ignores_other_files_and_hidden_folders(self):
+        base = self.signature_of(TREE, "plain.img")
+        other = dict(TREE)
+        other["notes.txt"] = b"different notes, longer than before"
+        other[".Trash"] = {}
+        self.assertEqual(base, self.signature_of(other, "other.img"))
+
+    def test_card_signature_changes_when_a_song_is_retagged_in_place(self):
+        def retag(data):
+            position = data.index(b"RECORD~1WAV") if b"RECORD~1WAV" in data else data.index(b"RECORDINWAV")
+            data[position + 22] ^= 0x21
+
+        base = self.signature_of(TREE, "time0.img")
+        self.assertNotEqual(base, self.signature_of(TREE, "time1.img", patch=retag))
+
+    def test_card_signature_works_on_exfat(self):
+        base = self.signature_of(TREE, "exfat0.img", exfat=True)
+        added = dict(TREE)
+        added["New.flac"] = flac("New", "Someone", "Fresh", 1)
+        self.assertNotEqual(base, self.signature_of(added, "exfat1.img", exfat=True))
+
+    def run_saved(self, image):
+        result = subprocess.run([str(self.tool), str(image), "save"], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return parse(result.stdout)
+
+    def check_saved_library(self, name, build, **options):
+        marker = bytes([0xA7]) * 65536
+        tree = dict(TREE)
+        tree["neofw.lib"] = marker
+        image = Path(self.directory.name) / name
+        before = build(tree, **options)
+        image.write_bytes(before)
+        first = self.run_saved(image)
+        self.assertEqual(first["saved"], [1, 0, 1])
+        after = image.read_bytes()
+        self.assertEqual(len(after), len(before))
+        changed = [offset for offset in range(0, len(before), 512)
+                   if before[offset:offset + 512] != after[offset:offset + 512]]
+        self.assertTrue(changed)
+        for offset in changed:
+            self.assertEqual(before[offset:offset + 512], marker[:512], offset)
+        second = self.run_saved(image)
+        self.assertEqual(second["saved"], [1, 1, 0])
+        self.assertEqual(image.read_bytes(), after)
+        for key in ("summary", "artists", "genres", "albums", "tracks", "covers"):
+            expected = first[key][:6] if key == "summary" else first[key]
+            actual = second[key][:6] if key == "summary" else second[key]
+            self.assertEqual(actual, expected, key)
+        self.assertEqual(second["signature"][0], first["signature"][0])
+        return image, tree
+
+    def test_library_is_saved_then_loaded_and_only_its_own_file_is_written(self):
+        self.check_saved_library("saved32.img", build_image, fat32=True, sectors_per_cluster=8)
+
+    def test_saved_library_works_in_a_fragmented_file_and_on_exfat(self):
+        self.check_saved_library("saved_scatter.img", build_image, fat32=True,
+                                 sectors_per_cluster=8, scatter={"neofw.lib": True})
+        self.check_saved_library("saved_exfat.img", build_exfat_image, sectors_per_cluster=8)
+        self.check_saved_library("saved_exfat_scatter.img", build_exfat_image,
+                                 sectors_per_cluster=8, scatter={"neofw.lib": True})
+
+    def test_a_changed_card_is_scanned_again_and_saved_again(self):
+        image, tree = self.check_saved_library("resave.img", build_image, fat32=True,
+                                               sectors_per_cluster=8)
+        saved = image.read_bytes()
+        tree["New.flac"] = flac("New", "Someone", "Fresh", 1)
+        fresh = bytearray(build_image(tree, fat32=True, sectors_per_cluster=8))
+        marker = bytes([0xA7]) * 512
+        header = saved.index(b"NFWL")
+        target = fresh.index(marker)
+        fresh[target:target + 65536] = saved[header:header + 65536]
+        image.write_bytes(fresh)
+        again = self.run_saved(image)
+        self.assertEqual(again["saved"], [1, 0, 1])
+        self.assertEqual(again["summary"][0], 9)
+        self.assertEqual(self.run_saved(image)["saved"], [1, 1, 0])
+
+    def test_a_library_file_that_is_too_small_falls_back_to_scanning(self):
+        tree = dict(TREE)
+        tree["neofw.lib"] = bytes(1024)
+        image = Path(self.directory.name) / "small_lib.img"
+        image.write_bytes(build_image(tree, fat32=True, sectors_per_cluster=8))
+        for _ in range(2):
+            library = self.run_saved(image)
+            self.assertEqual(library["saved"], [1, 0, 0])
+            self.assertEqual(library["summary"][0], 8)
 
     def test_exfat_card_gives_the_same_library(self):
         fat32 = self.run_index(self.fat32)

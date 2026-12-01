@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "../src/library/index.h"
+#include "../src/library/library_file.h"
 
 #ifndef POOL_BYTES
 #define POOL_BYTES 65536
@@ -24,9 +26,53 @@ static void count_progress(void *context, int tracks)
     *(int *)context = tracks;
 }
 
+static FatEntry library_entry;
+static FILE *library_image;
+
+static bool library_seek(uint32_t index)
+{
+    uint32_t sector;
+    return fat_file_sector(&fat, &library_entry, index, &sector) && sector >= fat.data_start &&
+           fseek(library_image, (long)sector * FAT_SECTOR_SIZE, SEEK_SET) == 0;
+}
+
+static bool read_library(void *context, uint32_t index, void *buffer)
+{
+    (void)context;
+    return library_seek(index) && fread(buffer, FAT_SECTOR_SIZE, 1, library_image) == 1;
+}
+
+static bool write_library(void *context, uint32_t index, const void *buffer)
+{
+    (void)context;
+    return library_seek(index) && fwrite(buffer, FAT_SECTOR_SIZE, 1, library_image) == 1 &&
+           fflush(library_image) == 0;
+}
+
+static void build_or_load(FILE *image, bool use_file, int *progress)
+{
+    LibraryDevice device = {read_library, write_library, NULL, 0};
+    library_image = image;
+    bool found = use_file && fat_find(&fat, "/neofw.lib", &library_entry);
+    if (found) {
+        fat_detect_contiguous(&fat, &library_entry);
+        device.sectors = library_entry.size / LIBRARY_SECTOR_BYTES;
+    }
+    bool loaded = found && library_file_load(&index_data, index_signature(&fat), &device);
+    bool stored = false;
+    if (!loaded) {
+        index_build(&index_data, &fat, count_progress, progress);
+        stored = found && library_file_store(&index_data, index_data.signature, &device);
+    }
+    if (use_file) {
+        printf("saved|%d|%d|%d\n", found, loaded, stored);
+    }
+}
+
 int main(int argc, char **argv)
 {
-    FILE *image = argc == 2 ? fopen(argv[1], "rb") : NULL;
+    bool use_file = argc == 3 && strcmp(argv[2], "save") == 0;
+    FILE *image = argc == 2 ? fopen(argv[1], "rb") : use_file ? fopen(argv[1], "r+b") : NULL;
     if (image == NULL || !fat_mount(&fat, (BlockDevice){read_sectors, image})) {
         return 3;
     }
@@ -34,10 +80,11 @@ int main(int argc, char **argv)
     index_data.tracks = track_storage;
     index_data.pool = pool;
     index_data.pool_size = POOL_BYTES;
-    index_build(&index_data, &fat, count_progress, &progress);
+    build_or_load(image, use_file, &progress);
     printf("summary|%d|%d|%d|%d|%u|%d|%d\n", index_data.track_count, index_data.album_count,
            index_data.artist_count, index_data.genre_count, (unsigned)index_data.files_seen,
            index_data.truncated, progress);
+    printf("signature|%u|%u\n", (unsigned)index_data.signature, (unsigned)index_signature(&fat));
     for (int i = 0; i < index_data.artist_count; i++) {
         printf("artist|%s\n", index_text(&index_data, index_data.artists[i].text));
     }

@@ -130,6 +130,9 @@ reconnects to them after power-on while Bluetooth is on. While connected, music 
 own volume still applies. The Bluetooth module does the A2DP work itself; the firmware only sends it
 short serial commands and hands it the same I2S audio. Pausing fades the sound out in about 15 ms.
 
+A Bluetooth symbol sits left of the battery level in the top bar: grey while Bluetooth is on,
+white while headphones are connected, absent when it is off.
+
 ## USB file transfer
 
 Settings → **USB file transfer** (plug the cable in first). The player shows up on the computer as
@@ -159,6 +162,16 @@ Settings → **Power**. Tap a row to step through its choices.
 
 The battery is treated as empty below 3.45 V: after 3 s under that without USB power the player
 shows "Battery low. Turning off.", saves and powers off.
+
+## Saved library
+
+Copy `out/sdcard/neofw.lib` (512 KB, made by `build.py`) to the root of the SD card once. After the
+first scan the firmware keeps the whole library in it (songs, albums, artists, genres and names), so
+later starts load it instead of reading every song's tags. At each start the firmware walks the
+folders and compares a fingerprint of every music file and folder cover (name, size, position on the
+card, modified time) with the one in the file; any difference means a full scan and a new save.
+Without the file every start scans, as before. Only the sectors that already belong to the file are
+written. The file is checked when read; a damaged or half-written one is ignored.
 
 ## Saved settings
 

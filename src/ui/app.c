@@ -992,13 +992,10 @@ void app_tick(App *app, uint32_t now_ms)
             app->dirty = true;
         }
     }
-    ViewKind kind = (ViewKind)app_view(app)->kind;
-    if (kind == VIEW_SETTINGS || kind == VIEW_BLUETOOTH) {
-        uint32_t signature = wireless_signature();
-        if (signature != app->wireless_seen) {
-            app->wireless_seen = signature;
-            app->dirty = true;
-        }
+    uint32_t signature = wireless_signature();
+    if (signature != app->wireless_seen) {
+        app->wireless_seen = signature;
+        app->dirty = true;
     }
     expire(app, &app->volume_until);
     expire(app, &app->toast_until);

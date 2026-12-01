@@ -302,10 +302,48 @@ static void show_load_problem(const LibraryLoad *load)
     delay_ms(2500);
 }
 
+static FatEntry library_entry;
+
+static bool library_sector(uint32_t index, uint32_t *sector)
+{
+    return fat_file_sector(&card_fat, &library_entry, index, sector) &&
+           *sector >= card_fat.data_start;
+}
+
+static bool read_library_sector(void *context, uint32_t index, void *buffer)
+{
+    uint32_t sector;
+    return library_sector(index, &sector) && sdmmc_read(context, sector, 1, buffer);
+}
+
+static bool write_library_sector(void *context, uint32_t index, const void *buffer)
+{
+    uint32_t sector;
+    return library_sector(index, &sector) && sdmmc_write(context, sector, buffer);
+}
+
+static bool open_library_file(LibraryDevice *device)
+{
+    if (!fat_find(&card_fat, "/neofw.lib", &library_entry) || library_entry.is_directory) {
+        return false;
+    }
+    fat_detect_contiguous(&card_fat, &library_entry);
+    *device = (LibraryDevice){read_library_sector, write_library_sector, 0,
+                              library_entry.size / LIBRARY_SECTOR_BYTES};
+    return true;
+}
+
+static const char *library_file_status(LibrarySaved saved, bool found)
+{
+    static const char *const TEXT[] = {"Library: scanned", "Library: loaded from the card",
+                                       "Library: scanned and saved", "Library could not be saved"};
+    return found ? TEXT[saved] : "Library file not found (neofw.lib)";
+}
+
 static void load_library(void)
 {
     lcd_fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0);
-    lcd_draw_text(66, 120, "Scanning music...", 0xFFFF, 0);
+    lcd_draw_text(66, 120, "Loading music...", 0xFFFF, 0);
     lcd_backlight(true);
     if (extra_ram_enable()) {
         uint32_t cover_bytes = covers_memory_needed();
@@ -321,7 +359,10 @@ static void load_library(void)
     if (status.present && status.failure == SD_OK &&
         fat_mount(&card_fat, (BlockDevice){sdmmc_read, 0})) {
         const char *font_status = load_extra_font();
-        LibraryLoad load = library_view_load(&card_fat, show_scan_progress, 0);
+        LibraryDevice library_file;
+        bool library_found = open_library_file(&library_file);
+        LibraryLoad load = library_view_load(&card_fat, library_found ? &library_file : NULL,
+                                             show_scan_progress, 0);
         show_load_problem(&load);
         lcd_fill_rect(0, 176, LCD_WIDTH, 24, 0);
         lcd_draw_text(10, 178, font_status, 0xFFFF, 0);
@@ -331,6 +372,7 @@ static void load_library(void)
         library_view_spare(&spare_bytes);
         text_format(names, sizeof names, "Name memory free: %u KB", (unsigned)(spare_bytes / 1024));
         lcd_draw_text(10, 222, names, 0xFFFF, 0);
+        lcd_draw_text(10, 244, library_file_status(load.saved, library_found), 0xFFFF, 0);
         delay_ms(1000);
     }
 }

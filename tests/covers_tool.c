@@ -53,7 +53,7 @@ int main(int argc, char **argv)
     covers_set_memory(memory, covers_memory_needed());
     static IndexTrack track_storage[INDEX_MAX_TRACKS];
     library_view_set_memory(track_storage, sizeof track_storage);
-    LibraryLoad load = library_view_load(&fat, NULL, NULL);
+    LibraryLoad load = library_view_load(&fat, NULL, NULL, NULL);
     printf("loaded %d tracks, %d albums\n", load.tracks, library_album_count());
     for (int index = 2; index < argc; index++) {
         if (strncmp(argv[index], "want:", 5) == 0) {
