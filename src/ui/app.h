@@ -90,6 +90,9 @@ typedef struct App {
     bool save_wanted;
     bool resume_pending;
     bool usb_requested;
+    bool locked;
+    int8_t unlock_steps;
+    uint32_t unlock_started;
 } App;
 
 void app_init(App *app, uint32_t now_ms);
@@ -101,5 +104,6 @@ void app_frame_done(App *app);
 bool app_take_save_request(App *app);
 void app_notify(App *app, const char *text);
 bool app_take_usb_request(App *app);
+void app_lock(App *app);
 void app_export(const App *app, SavedImage *image);
 void app_import(App *app, const SavedImage *image);

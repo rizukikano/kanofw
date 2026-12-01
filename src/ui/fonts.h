@@ -66,3 +66,4 @@ extern const Icon ICON_GRAPHIC_EQ_18;
 extern const Icon ICON_VOLUME_UP_20;
 extern const Icon ICON_HISTORY_24;
 extern const Icon ICON_SETTINGS_24;
+extern const Icon ICON_LOCK_24;

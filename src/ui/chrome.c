@@ -26,7 +26,7 @@ static int mini_y(const App *app)
     return viewport.y + viewport.h;
 }
 
-static void battery_indicator(Canvas *canvas)
+void chrome_battery(Canvas *canvas)
 {
     BatteryState battery = device_battery();
     if (!battery.known) {
@@ -62,11 +62,11 @@ void chrome_header(App *app, Canvas *canvas)
         gfx_circle(canvas, 24, 22, 12, COLOR_ACCENT);
         gfx_icon_centered(canvas, &ICON_MUSIC_NOTE_16, 24, 22, COLOR_TEXT);
         gfx_text(canvas, &FONT_HEADING, 42, 11, "Music", COLOR_TEXT, 0);
-        battery_indicator(canvas);
+        chrome_battery(canvas);
         return;
     }
     gfx_text(canvas, &FONT_DISPLAY, MARGIN, 9, app_view_title(app, view), COLOR_TEXT, 0);
-    battery_indicator(canvas);
+    chrome_battery(canvas);
 }
 
 void chrome_mini_player(App *app, Canvas *canvas)

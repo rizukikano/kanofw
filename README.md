@@ -102,6 +102,13 @@ Run them with `..\toolchains\.venv\Scripts\python.exe`.
 
 Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
 
+## Lock screen
+
+Tapping Power turns the screen off; tapping it again shows the lock screen. With music queued it
+shows the cover, title, artist, progress and whether it is playing. On the lock screen: turn the
+wheel three clicks to unlock, tap OK to play or pause, double-tap OK for the next song; the volume
+keys work as usual. Keys do nothing while the screen is off.
+
 ## Settings screen
 
 The **Settings** tab, fourth in the bottom bar. Brightness: tap the row, turn the wheel (10

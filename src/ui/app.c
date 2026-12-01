@@ -646,8 +646,54 @@ static void on_wheel(App *app, int steps)
     follow_focus(app);
 }
 
+enum {
+    UNLOCK_STEPS = 3,
+    UNLOCK_WINDOW_MS = 1500
+};
+
+void app_lock(App *app)
+{
+    app->locked = true;
+    app->unlock_steps = 0;
+    app->scrubbing = false;
+    app->adjusting = false;
+    app->eq_field = 0;
+    app->dirty = true;
+}
+
+static void turn_to_unlock(App *app, int steps)
+{
+    if (app->now - app->unlock_started > UNLOCK_WINDOW_MS) {
+        app->unlock_steps = 0;
+        app->unlock_started = app->now;
+    }
+    app->unlock_steps = (int8_t)clamp(app->unlock_steps + steps, -UNLOCK_STEPS, UNLOCK_STEPS);
+    if (app->unlock_steps == UNLOCK_STEPS || app->unlock_steps == -UNLOCK_STEPS) {
+        app->locked = false;
+    }
+}
+
+static bool locked_key(App *app, AppKey key, int amount)
+{
+    if (!app->locked || key == APP_KEY_VOLUME) {
+        return false;
+    }
+    if (key == APP_KEY_WHEEL) {
+        turn_to_unlock(app, amount);
+    } else if (key == APP_KEY_SELECT && app_has_player(app)) {
+        do_control(app, CONTROL_PLAY);
+    } else if (key == APP_KEY_BACK && app_has_player(app)) {
+        skip_next(app);
+    }
+    return true;
+}
+
 void app_key(App *app, AppKey key, int amount)
 {
+    if (locked_key(app, key, amount)) {
+        app->dirty = true;
+        return;
+    }
     switch (key) {
     case APP_KEY_WHEEL:
         on_wheel(app, amount);
@@ -941,6 +987,11 @@ void app_draw(App *app, Canvas *canvas)
 {
     gfx_fill(canvas, (Rect){0, 0, SCREEN_W, SCREEN_H}, COLOR_BG);
     View *view = app_view(app);
+    if (app->locked) {
+        lock_draw(app, canvas);
+        chrome_overlays(app, canvas);
+        return;
+    }
     if (view->kind == VIEW_PLAYER && app_has_player(app)) {
         draw_player(app, canvas);
         chrome_overlays(app, canvas);

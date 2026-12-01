@@ -156,6 +156,9 @@ const char *service_region;
 static void set_screen(bool on)
 {
     screen_off = !on;
+    if (on) {
+        app_lock(&app);
+    }
     lcd_backlight(on);
     app.dirty = on;
 }
