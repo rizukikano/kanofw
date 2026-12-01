@@ -259,7 +259,7 @@ static void test_inquiry(void)
     CHECK_EQ(transfer[1] & 0x80, 0x80);
     CHECK_EQ(transfer[3] & 0x0F, 2);
     CHECK_EQ(transfer[4], 31);
-    CHECK(memcmp(transfer + 8, "neofw   ", 8) == 0);
+    CHECK(memcmp(transfer + 8, "kanofw  ", 8) == 0);
     CHECK(memcmp(transfer + 16, "DAP Neo SD card ", 16) == 0);
     CHECK(memcmp(transfer + 32, "0100", 4) == 0);
     expect_csw_at(36, 9, 0, 0);

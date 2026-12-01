@@ -1,4 +1,4 @@
-# neofw
+# kanofw
 
 From-scratch firmware for the Fosi Audio DAP Neo (Rockchip RKnano, 2x Cortex-M3).
 Every line in `src/` is written for this project. Nothing is copied from Fosi's firmware or from NeoPod; NeoPod was read only for hardware facts (register addresses, pin numbers, the panel init sequence).
@@ -59,7 +59,7 @@ Regenerate fonts and icons after changing `tools/make_fonts.py`: `..\toolchains\
 
 1. Install the Rockchip driver (`reference\restore-tool\drivers\DriverAssistant_v5.14\DriverInstall.exe`).
 2. Enter recovery: unplug USB, hold VOL+, VOL- and OK, plug in USB, release after 3-5 s. Screen stays black.
-3. `python reference\restore-tool\restore-stock.py neofw\out\DP3_V140.IMG`
+3. `python reference\restore-tool\restore-stock.py kanofw\out\DP3_V140.IMG`
 4. Unplug, press the reset pinhole, press Power.
 
 Go back to stock with the same steps and no argument.
@@ -67,7 +67,7 @@ Go back to stock with the same steps and no argument.
 ## SD card
 
 - Music: FLAC, MP3 or WAV anywhere on a FAT16, FAT32 or exFAT card, up to 8 folders deep.
-- Extra characters: copy the single file `out\sdcard\extra.fnt` (4.5 MB) to the root of the card (`neofw\extra.fnt` also works). It adds Japanese, Chinese, Korean, Cyrillic, Greek and Latin Extended. Without it those characters show as `?`. Rebuild it with `python tools\make_extra_font.py` (Roboto, Apache-2.0; Noto Sans CJK JP, OFL-1.1).
+- Extra characters: copy the single file `out\sdcard\extra.fnt` (4.5 MB) to the root of the card (`kanofw\extra.fnt` also works). It adds Japanese, Chinese, Korean, Cyrillic, Greek and Latin Extended. Without it those characters show as `?`. Rebuild it with `python tools\make_extra_font.py` (Roboto, Apache-2.0; Noto Sans CJK JP, OFL-1.1).
 
 ## Checks on the PC
 
@@ -125,7 +125,7 @@ albums, artists, name memory left) and About (firmware version) sections.
 ## Bluetooth
 
 Settings → **Bluetooth**. Turn it on, choose **Search for devices**, put the headphones in pairing
-mode and pick them in the list. Paired devices are saved (up to 6, in `neofw.sav`) and the player
+mode and pick them in the list. Paired devices are saved (up to 6, in `kanofw.sav`) and the player
 reconnects to them after power-on while Bluetooth is on. While connected, music goes to the headphones
 (the player's own DAC is switched out); the volume keys then work digitally, so the headphones'
 own volume still applies. The Bluetooth module does the A2DP work itself; the firmware only sends it
@@ -173,7 +173,7 @@ shows "Battery low. Turning off.", saves and powers off.
 
 ## Saved library
 
-Copy `out/sdcard/neofw.lib` (512 KB, made by `build.py`) to the root of the SD card once. After the
+Copy `out/sdcard/kanofw.lib` (512 KB, made by `build.py`) to the root of the SD card once. After the
 first scan the firmware keeps the whole library in it (songs, albums, artists, genres and names), so
 later starts load it instead of reading every song's tags. At each start the firmware walks the
 folders and compares a fingerprint of every music file and folder cover (name, size, position on the
@@ -183,7 +183,7 @@ written. The file is checked when read; a damaged or half-written one is ignored
 
 ## Saved settings
 
-Copy `out/sdcard/neofw.sav` (8 KB, made by `build.py`) to the root of the SD card once. The firmware
+Copy `out/sdcard/kanofw.sav` (8 KB, made by `build.py`) to the root of the SD card once. The firmware
 keeps the volume, shuffle, repeat, liked songs (up to 1016) and the song and position to resume in
 it, plus the screen brightness and the power settings. Without the file nothing is saved. The firmware never creates files or changes the file
 system: it only overwrites the 16 sectors that already belong to this file, alternating between

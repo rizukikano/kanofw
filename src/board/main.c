@@ -106,8 +106,8 @@ static const char *open_save_file(void)
 {
     FatEntry entry;
     uint32_t sectors[SAVE_FILE_SECTORS];
-    if (!fat_find(&card_fat, "/neofw.sav", &entry) || entry.is_directory) {
-        return "Save file not found (neofw.sav)";
+    if (!fat_find(&card_fat, "/kanofw.sav", &entry) || entry.is_directory) {
+        return "Save file not found (kanofw.sav)";
     }
     if (entry.size < SAVE_FILE_BYTES) {
         static char text[48];
@@ -282,7 +282,7 @@ static bool read_font(void *context, uint32_t offset, void *buffer, uint32_t len
 static const char *load_extra_font(void)
 {
     bool found = fat_find(&card_fat, "/extra.fnt", &font_entry) ||
-                 fat_find(&card_fat, "/neofw/extra.fnt", &font_entry);
+                 fat_find(&card_fat, "/kanofw/extra.fnt", &font_entry);
     if (!found || font_entry.is_directory) {
         return "Font file not found (extra.fnt)";
     }
@@ -324,7 +324,7 @@ static bool write_library_sector(void *context, uint32_t index, const void *buff
 
 static bool open_library_file(LibraryDevice *device)
 {
-    if (!fat_find(&card_fat, "/neofw.lib", &library_entry) || library_entry.is_directory) {
+    if (!fat_find(&card_fat, "/kanofw.lib", &library_entry) || library_entry.is_directory) {
         return false;
     }
     fat_detect_contiguous(&card_fat, &library_entry);
@@ -337,7 +337,7 @@ static const char *library_file_status(LibrarySaved saved, bool found)
 {
     static const char *const TEXT[] = {"Library: scanned", "Library: loaded from the card",
                                        "Library: scanned and saved", "Library could not be saved"};
-    return found ? TEXT[saved] : "Library file not found (neofw.lib)";
+    return found ? TEXT[saved] : "Library file not found (kanofw.lib)";
 }
 
 static void load_library(void)

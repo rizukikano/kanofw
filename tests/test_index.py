@@ -230,7 +230,7 @@ class IndexTest(unittest.TestCase):
     def check_saved_library(self, name, build, **options):
         marker = bytes([0xA7]) * 65536
         tree = dict(TREE)
-        tree["neofw.lib"] = marker
+        tree["kanofw.lib"] = marker
         image = Path(self.directory.name) / name
         before = build(tree, **options)
         image.write_bytes(before)
@@ -258,10 +258,10 @@ class IndexTest(unittest.TestCase):
 
     def test_saved_library_works_in_a_fragmented_file_and_on_exfat(self):
         self.check_saved_library("saved_scatter.img", build_image, fat32=True,
-                                 sectors_per_cluster=8, scatter={"neofw.lib": True})
+                                 sectors_per_cluster=8, scatter={"kanofw.lib": True})
         self.check_saved_library("saved_exfat.img", build_exfat_image, sectors_per_cluster=8)
         self.check_saved_library("saved_exfat_scatter.img", build_exfat_image,
-                                 sectors_per_cluster=8, scatter={"neofw.lib": True})
+                                 sectors_per_cluster=8, scatter={"kanofw.lib": True})
 
     def test_a_changed_card_is_scanned_again_and_saved_again(self):
         image, tree = self.check_saved_library("resave.img", build_image, fat32=True,
@@ -281,7 +281,7 @@ class IndexTest(unittest.TestCase):
 
     def test_a_library_file_that_is_too_small_falls_back_to_scanning(self):
         tree = dict(TREE)
-        tree["neofw.lib"] = bytes(1024)
+        tree["kanofw.lib"] = bytes(1024)
         image = Path(self.directory.name) / "small_lib.img"
         image.write_bytes(build_image(tree, fat32=True, sectors_per_cluster=8))
         for _ in range(2):

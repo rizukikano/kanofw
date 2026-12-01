@@ -622,7 +622,7 @@ static void build_settings(Ui *ui)
     y += INFO_ROW + 8;
     ui_section(ui, y, "About");
     y += SECTION_GAP;
-    text_format(text, sizeof text, "neofw V%u", (unsigned)FIRMWARE_VERSION);
+    text_format(text, sizeof text, "kanofw V%u", (unsigned)FIRMWARE_VERSION);
     info_row(ui, y, "Firmware", text);
     bottom_padding(ui, y + INFO_ROW);
 }

@@ -171,7 +171,7 @@ static Plan inquiry(Msc *msc, const uint8_t *command)
     }
     uint8_t data[INQUIRY_BYTES] = {0, INQUIRY_REMOVABLE, INQUIRY_VERSION, INQUIRY_RESPONSE_FORMAT,
                                    INQUIRY_BYTES - 5};
-    memcpy(data + 8, "neofw   ", 8);
+    memcpy(data + 8, "kanofw  ", 8);
     memcpy(data + 16, "DAP Neo SD card ", 16);
     memcpy(data + 32, "0100", 4);
     return reply(msc, data, sizeof data);

@@ -53,7 +53,7 @@ static void build_or_load(FILE *image, bool use_file, int *progress)
 {
     LibraryDevice device = {read_library, write_library, NULL, 0};
     library_image = image;
-    bool found = use_file && fat_find(&fat, "/neofw.lib", &library_entry);
+    bool found = use_file && fat_find(&fat, "/kanofw.lib", &library_entry);
     if (found) {
         fat_detect_contiguous(&fat, &library_entry);
         device.sectors = library_entry.size / LIBRARY_SECTOR_BYTES;

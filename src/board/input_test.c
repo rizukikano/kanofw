@@ -94,7 +94,7 @@ static void draw_everything(const Screen *screen)
     lcd_fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BACKGROUND);
     lcd_fill_rect(0, 0, LCD_WIDTH, BANNER_HEIGHT, COLOR_BANNER);
     char title[40];
-    text_format(title, sizeof title, "NEOFW INPUT TEST \xE2\x80\xA2 %u MHz",
+    text_format(title, sizeof title, "KANOFW INPUT TEST \xE2\x80\xA2 %u MHz",
                 (unsigned)timing_core_mhz());
     lcd_draw_text(MARGIN, TITLE_Y, title, COLOR_TEXT, COLOR_BANNER);
     for (int index = 0; index < 4; index++) {

@@ -31,7 +31,7 @@ def flac_block(kind, body, last=False):
 def flac_file(comments, rate=96000, channels=2, bits=24, samples=96000 * 245, pictures=()):
     packed = rate << 44 | (channels - 1) << 41 | (bits - 1) << 36 | samples
     streaminfo = struct.pack(">HH", 4096, 4096) + bytes(6) + packed.to_bytes(8, "big") + bytes(16)
-    vendor = b"neofw test"
+    vendor = b"kanofw test"
     vorbis = struct.pack("<I", len(vendor)) + vendor + struct.pack("<I", len(comments))
     for comment in comments:
         data = comment.encode("utf-8")

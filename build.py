@@ -36,7 +36,7 @@ def main():
     args = parser.parse_args()
     gcc = find_gcc()
     BUILD.mkdir(exist_ok=True)
-    elf = BUILD / "neofw.elf"
+    elf = BUILD / "kanofw.elf"
     sources = sorted(path for name in SOURCE_DIRS for path in (ROOT / "src" / name).glob("*.c"))
     includes = [f"-I{ROOT / 'src' / name}" for name in SOURCE_DIRS]
     objects = []
@@ -49,16 +49,16 @@ def main():
                         str(source), "-o", str(target)],
                        check=True)
         objects.append(target)
-    subprocess.run([str(gcc), *FLAGS, *LINK_FLAGS, f"-Wl,-Map,{BUILD / 'neofw.map'}",
+    subprocess.run([str(gcc), *FLAGS, *LINK_FLAGS, f"-Wl,-Map,{BUILD / 'kanofw.map'}",
                     "-o", str(elf), *map(str, objects), "-lgcc"], check=True)
     subprocess.run([str(gcc.with_name("arm-none-eabi-size.exe")), "-A", str(elf)], check=True)
     suffix = "_standalone" if args.standalone else ""
     image = OUT / f"DP3_V{args.version}{suffix}.IMG"
-    save_file = OUT / "sdcard" / "neofw.sav"
+    save_file = OUT / "sdcard" / "kanofw.sav"
     if not save_file.exists():
         save_file.parent.mkdir(parents=True, exist_ok=True)
         save_file.write_bytes(bytes(8192))
-    library_file = OUT / "sdcard" / "neofw.lib"
+    library_file = OUT / "sdcard" / "kanofw.lib"
     if not library_file.exists():
         library_file.write_bytes(bytes(524288))
     mode = ["--standalone"] if args.standalone else ["--stock", str(args.stock)]

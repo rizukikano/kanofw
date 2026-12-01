@@ -175,7 +175,7 @@ static void test_string_descriptors(void)
     CHECK_EQ(language.data[0], 4);
     CHECK_EQ(language.data[1], 3);
     CHECK_EQ(language.data[2] | language.data[3] << 8, 0x0409);
-    CHECK(string_equals(descriptor(3, 1, 255), "neofw"));
+    CHECK(string_equals(descriptor(3, 1, 255), "kanofw"));
     CHECK(string_equals(descriptor(3, 2, 255), "DAP Neo"));
     CHECK(string_equals(descriptor(3, 3, 255), "000000000001"));
     expect_stall(make_setup(DEVICE_TO_HOST, GET_DESCRIPTOR, 0x0304, 0x0409, 255));
