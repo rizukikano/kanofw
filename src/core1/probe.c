@@ -36,7 +36,9 @@ void core1_reset(void)
     REG(CORE1_SHARED_READY) = CORE1_READY_MAGIC;
     REG(CORE1_MAILBOX_B2A_COMMAND) = CORE1_READY_COMMAND;
     REG(CORE1_MAILBOX_B2A_DATA) = 0;
-    for (uint32_t count = 1;; count++) {
+    for (uint32_t count = 1; count <= CORE1_PROBE_COUNT; count++) {
         REG(CORE1_SHARED_COUNTER) = count;
     }
+    REG(CORE1_SHARED_IDLE) = CORE1_IDLE_MAGIC;
+    core1_idle();
 }

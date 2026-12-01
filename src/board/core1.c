@@ -16,11 +16,11 @@
 #define MAILBOX_B2A_ENABLE 0x40110028u
 #define MAILBOX_B2A_STATUS 0x4011002Cu
 #define MAILBOX_ALL_CHANNELS 0xFu
-#define MAILBOX_CHANNEL_0 0x1u
 
 enum {
     REPLY_TIMEOUT_MS = 200,
     SAMPLE_MS = 100,
+    IDLE_TIMEOUT_MS = 8000,
     STEP_Y = 300,
     STEP_H = 20,
     STEP_PAUSE_MS = 400,
@@ -30,18 +30,6 @@ enum {
 static void hold(void)
 {
     REG(CORE1_RESET_CONTROL) = CORE1_HOLD;
-}
-
-static bool wait_for_reply(void)
-{
-    uint32_t start = millis();
-    while ((REG(MAILBOX_B2A_STATUS) & MAILBOX_CHANNEL_0) == 0) {
-        if (millis() - start >= REPLY_TIMEOUT_MS) {
-            return false;
-        }
-    }
-    REG(MAILBOX_B2A_STATUS) = MAILBOX_CHANNEL_0;
-    return true;
 }
 
 static void step(const char *text)
@@ -76,40 +64,42 @@ Core1Probe core1_probe(uint32_t *loops_per_second)
     }
     REG(CORE1_SHARED_READY) = 0;
     REG(CORE1_SHARED_COUNTER) = 0;
+    REG(CORE1_SHARED_IDLE) = 0;
     step("Core 1: 3 mailbox clear");
     REG(MAILBOX_B2A_STATUS) = MAILBOX_ALL_CHANNELS;
     REG(MAILBOX_A2B_STATUS) = MAILBOX_ALL_CHANNELS;
     REG(MAILBOX_B2A_ENABLE) = MAILBOX_ALL_CHANNELS;
     step("Core 1: 4 release reset");
     REG(CORE1_RESET_CONTROL) = CORE1_RUN;
-    step("Core 1: 5 wait (bank 2)");
-    bool ready = wait_for_ready();
-    if (ready) {
-        step("Core 1: 6 read bank 1");
-        (void)REG(CORE1_BANK_1_PROBE);
-        step("Core 1: 7 read bank 0");
-        (void)REG(CORE1_BANK_0_PROBE);
+    if (!wait_for_ready()) {
+        hold();
+        step("Core 1: no ready mark");
+        return CORE1_PROBE_NO_REPLY;
     }
-    step(ready ? "Core 1: 8 ready, mailbox" : "Core 1: 8 no ready mark");
-    bool replied = wait_for_reply();
-    Core1Probe result = ready ? CORE1_PROBE_RAN : replied ? CORE1_PROBE_BAD_REPLY
-                                                          : CORE1_PROBE_NO_REPLY;
-    if (result == CORE1_PROBE_RAN) {
-        step("Core 1: 9 sample counter");
-        uint32_t first = REG(CORE1_SHARED_COUNTER);
-        delay_ms(SAMPLE_MS);
-        uint32_t second = REG(CORE1_SHARED_COUNTER);
-        *loops_per_second = (second - first) * (1000u / SAMPLE_MS);
-        result = second != first ? CORE1_PROBE_RAN : CORE1_PROBE_STALLED;
-    }
-    step("Core 1: 10 hold");
-    hold();
-    step("Core 1: 11 check stopped");
-    uint32_t after = REG(CORE1_SHARED_COUNTER);
+    uint32_t first = REG(CORE1_SHARED_COUNTER);
     delay_ms(SAMPLE_MS);
-    if (REG(CORE1_SHARED_COUNTER) != after) {
-        result = CORE1_PROBE_STILL_RUNNING;
+    uint32_t second = REG(CORE1_SHARED_COUNTER);
+    *loops_per_second = (second - first) * (1000u / SAMPLE_MS);
+    char text[40];
+    text_format(text, sizeof text, "Core 1: 5 %u.%u M loops/s, wait",
+                (unsigned)(*loops_per_second / 1000000u),
+                (unsigned)(*loops_per_second / 100000u % 10u));
+    step(text);
+    uint32_t start = millis();
+    while (REG(CORE1_SHARED_IDLE) != CORE1_IDLE_MAGIC && millis() - start < IDLE_TIMEOUT_MS) {
     }
+    Core1Probe result = CORE1_PROBE_RAN;
+    if (REG(CORE1_SHARED_IDLE) != CORE1_IDLE_MAGIC) {
+        result = CORE1_PROBE_STALLED;
+        step("Core 1: 6 never went idle");
+    } else {
+        step("Core 1: 6 asleep, read bank 0");
+        (void)REG(CORE1_BANK_0_PROBE);
+        step("Core 1: 7 bank 0 readable");
+    }
+    hold();
+    step("Core 1: 8 held, read bank 0");
+    (void)REG(CORE1_BANK_0_PROBE);
     step("Core 1: done");
     return result;
 }
