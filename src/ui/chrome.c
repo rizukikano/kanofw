@@ -59,12 +59,7 @@ int chrome_battery(Canvas *canvas)
 static void status_row(const App *app, Canvas *canvas)
 {
     int right = chrome_battery(canvas) - 6;
-    char text[4];
-    text_format(text, sizeof text, "%u", (unsigned)app->player.volume);
-    gfx_text_right(canvas, &FONT_SMALL, right, 15, text, COLOR_TEXT_2);
-    right -= gfx_text_width(&FONT_SMALL, text) + 20;
-    gfx_icon(canvas, &ICON_VOLUME_UP_20, right, 11, COLOR_TEXT_2);
-    gfx_text_right(canvas, &FONT_SMALL, right - 3, 15, app->high_gain ? "Hi" : "Lo",
+    gfx_text_right(canvas, &FONT_SMALL, right, 15, app->high_gain ? "Hi" : "Lo",
                    app->high_gain ? COLOR_ACCENT : COLOR_TEXT_2);
 }
 

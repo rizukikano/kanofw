@@ -40,7 +40,7 @@ off or locked.
 
 At power-on the name "kanofw" fades in for about 0.7 s before the library loads.
 
-The top bar of Home, Explore, Library and Settings shows, from the left: headphone gain (Lo or Hi), the volume (0-30), Bluetooth and the battery.
+The top bar of Home, Explore, Library and Settings shows, from the left: headphone gain (Lo or Hi), Bluetooth and the battery.
 
 ## Layout
 
