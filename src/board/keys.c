@@ -2,6 +2,7 @@
 
 #include "gpio.h"
 #include "regs.h"
+#include "timing.h"
 
 #define ADC_RESULT_MASK 0x3FFu
 #define ADC_CHANNEL_MASK 0x7u
@@ -16,7 +17,8 @@ enum {
     VOLUME_UP_HIGH = 50,
     VOLUME_DOWN_LOW = 80,
     VOLUME_DOWN_HIGH = 180,
-    POLLS_PER_BATTERY_READING = 64
+    POLLS_PER_BATTERY_READING = 64,
+    BATTERY_SETTLE_MS = 2
 };
 
 static const Pin POWER_KEY = {2, 5};
@@ -33,6 +35,7 @@ static bool battery_turn;
 static bool battery_fresh;
 static uint16_t battery_raw;
 static uint16_t key_reading;
+static uint32_t battery_started_ms;
 
 static void start_conversion(uint32_t channel)
 {
@@ -74,17 +77,24 @@ void keys_init(void)
 Keys keys_poll(void)
 {
     track_wheel();
-    uint16_t reading = (uint16_t)(REG(SARADC_RESULT) & ADC_RESULT_MASK);
-    if (battery_turn) {
-        battery_raw = reading;
-        battery_fresh = true;
-        reading = key_reading;
-    } else {
-        key_reading = reading;
+    uint16_t reading = key_reading;
+    bool waiting = battery_turn && millis() - battery_started_ms < BATTERY_SETTLE_MS;
+    if (!waiting) {
+        uint16_t result = (uint16_t)(REG(SARADC_RESULT) & ADC_RESULT_MASK);
+        if (battery_turn) {
+            battery_raw = result;
+            battery_fresh = true;
+        } else {
+            key_reading = result;
+            reading = result;
+        }
+        polls++;
+        battery_turn = polls % POLLS_PER_BATTERY_READING == 0;
+        if (battery_turn) {
+            battery_started_ms = millis();
+        }
+        start_conversion(battery_turn ? ADC_BATTERY_CHANNEL : ADC_KEY_CHANNEL);
     }
-    polls++;
-    battery_turn = polls % POLLS_PER_BATTERY_READING == 0;
-    start_conversion(battery_turn ? ADC_BATTERY_CHANNEL : ADC_KEY_CHANNEL);
     return (Keys){
         .adc = reading,
         .volume_up = in_band(reading, VOLUME_UP_LOW, VOLUME_UP_HIGH),

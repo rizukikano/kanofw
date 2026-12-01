@@ -50,11 +50,24 @@ static void brightness_levels_map_to_rising_duty_and_full_means_steady_on(void)
     }
 }
 
+static void impossible_readings_are_rejected_and_charging_lowers_the_estimate(void)
+{
+    CHECK(!battery_reading_plausible(0));
+    CHECK(!battery_reading_plausible(4995));
+    CHECK(!battery_reading_plausible(2799));
+    CHECK(battery_reading_plausible(3700));
+    CHECK(battery_reading_plausible(4200));
+    CHECK_EQ(battery_resting_millivolts(4150, true), 4100);
+    CHECK_EQ(battery_resting_millivolts(4150, false), 4150);
+    CHECK(battery_percent_for(battery_resting_millivolts(4150, true)) < battery_percent_for(4150));
+}
+
 int main(void)
 {
     adc_readings_convert_to_millivolts_on_a_5_volt_scale();
     percent_follows_the_discharge_curve_and_is_clamped();
     the_average_uses_only_the_latest_readings();
+    impossible_readings_are_rejected_and_charging_lowers_the_estimate();
     brightness_levels_map_to_rising_duty_and_full_means_steady_on();
     return check_report();
 }

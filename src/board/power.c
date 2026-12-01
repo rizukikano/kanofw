@@ -18,7 +18,10 @@ void power_service(void)
 {
     uint16_t raw;
     if (keys_take_battery_raw(&raw)) {
-        battery_average_add(&average, battery_millivolts_from_adc(raw));
+        uint32_t millivolts = battery_millivolts_from_adc(raw);
+        if (battery_reading_plausible(millivolts)) {
+            battery_average_add(&average, millivolts);
+        }
     }
 }
 
@@ -31,11 +34,12 @@ BatteryState device_battery(void)
     }
     bool usb_power = (REG(GRF_VBUS_STATUS) & GRF_VBUS_PRESENT) != 0;
     uint32_t millivolts = battery_average_millivolts(&average);
+    bool charging = usb_power && !gpio_read(CHARGE_STATUS);
     return (BatteryState){
         .known = average.count > 0,
         .usb_power = usb_power,
-        .charging = usb_power && !gpio_read(CHARGE_STATUS),
-        .percent = battery_percent_for(millivolts),
+        .charging = charging,
+        .percent = battery_percent_for(battery_resting_millivolts(millivolts, charging)),
         .millivolts = (uint16_t)millivolts,
     };
 }

@@ -25,6 +25,8 @@ typedef struct BatteryState {
 
 uint32_t battery_millivolts_from_adc(uint16_t raw);
 uint8_t battery_percent_for(uint32_t millivolts);
+bool battery_reading_plausible(uint32_t millivolts);
+uint32_t battery_resting_millivolts(uint32_t millivolts, bool charging);
 void battery_average_add(BatteryAverage *average, uint32_t millivolts);
 uint32_t battery_average_millivolts(const BatteryAverage *average);
 uint32_t brightness_percent(int level);

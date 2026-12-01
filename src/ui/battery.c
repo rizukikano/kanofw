@@ -6,7 +6,10 @@ enum {
     ADC_FULL_SCALE_MILLIVOLTS = 5000,
     ADC_STEPS = 1024,
     PERCENT_PER_POINT = 10,
-    FULL_PERCENT = 100
+    FULL_PERCENT = 100,
+    LOWEST_PLAUSIBLE_MILLIVOLTS = 2800,
+    HIGHEST_PLAUSIBLE_MILLIVOLTS = 4500,
+    CHARGING_OFFSET_MILLIVOLTS = 50
 };
 
 static const uint16_t CURVE_MILLIVOLTS[] = {3450, 3580, 3660, 3710, 3750, 3800,
@@ -34,6 +37,17 @@ uint8_t battery_percent_for(uint32_t millivolts)
         }
     }
     return FULL_PERCENT;
+}
+
+bool battery_reading_plausible(uint32_t millivolts)
+{
+    return millivolts >= LOWEST_PLAUSIBLE_MILLIVOLTS && millivolts <= HIGHEST_PLAUSIBLE_MILLIVOLTS;
+}
+
+uint32_t battery_resting_millivolts(uint32_t millivolts, bool charging)
+{
+    return charging && millivolts > CHARGING_OFFSET_MILLIVOLTS ? millivolts - CHARGING_OFFSET_MILLIVOLTS
+                                                               : millivolts;
 }
 
 void battery_average_add(BatteryAverage *average, uint32_t millivolts)
