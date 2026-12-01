@@ -123,3 +123,7 @@ it, plus the screen brightness. Without the file nothing is saved. The firmware 
 system: it only overwrites the 16 sectors that already belong to this file, alternating between
 two copies and reading each write back. Songs are remembered by where their file starts on the
 card, so re-copying a song forgets its like.
+
+## License
+
+GNU General Public License v3.0 or later. See `LICENSE`. Written from scratch; the Fosi and NeoPod projects were used only as references for hardware facts (register addresses, pins, init sequences). Fonts in `assets/fonts` keep their own licences.
