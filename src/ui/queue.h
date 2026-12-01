@@ -13,6 +13,12 @@ typedef enum RepeatMode {
     REPEAT_ONE
 } RepeatMode;
 
+typedef enum QueueAdd {
+    QUEUE_ADD_FAILED,
+    QUEUE_ADD_NEXT,
+    QUEUE_ADD_LAST
+} QueueAdd;
+
 typedef struct Queue {
     uint16_t source[QUEUE_MAX];
     uint16_t order[QUEUE_MAX];
@@ -31,3 +37,4 @@ bool queue_skip_next(Queue *queue);
 bool queue_skip_previous(Queue *queue);
 void queue_set_shuffle(Queue *queue, bool shuffle);
 void queue_cycle_repeat(Queue *queue);
+QueueAdd queue_add(Queue *queue, int track);

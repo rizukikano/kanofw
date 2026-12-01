@@ -628,6 +628,17 @@ static void on_back(App *app)
 
 static void on_hold(App *app)
 {
+    static const char *const ADDED[] = {"Queue is full", "Plays next", "Added to the end"};
+    Item item;
+    if (!app->nav_focused && app_has_player(app) && focused_item(app, &item) &&
+        item.kind == ITEM_TRACK) {
+        TrackList list;
+        app_view_tracks(app, app_view(app), &list);
+        if (item.value < list.count && list.tracks[item.value] != app_current_track(app)) {
+            show_toast(app, ADDED[queue_add(&app->player.queue, list.tracks[item.value])]);
+            return;
+        }
+    }
     if (app_view(app)->kind == VIEW_PLAYER) {
         pop_view(app);
     } else if (app_has_player(app)) {

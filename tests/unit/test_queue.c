@@ -144,6 +144,37 @@ static void oversized_lists_are_truncated(void)
     CHECK_EQ(queue_current(&queue), 3);
 }
 
+static void a_song_added_twice_plays_next_then_moves_to_the_end(void)
+{
+    static const uint16_t TRACKS[4] = {10, 11, 12, 13};
+    Queue queue;
+    queue_init(&queue, 1);
+    CHECK_EQ(queue_add(&queue, 50), QUEUE_ADD_FAILED);
+    queue_set(&queue, TRACKS, 4, 1, false);
+    CHECK_EQ(queue_add(&queue, 50), QUEUE_ADD_NEXT);
+    CHECK_EQ(queue.count, 5);
+    CHECK_EQ(queue_current(&queue), 11);
+    CHECK_EQ(queue_add(&queue, 51), QUEUE_ADD_NEXT);
+    CHECK_EQ(queue_add(&queue, 51), QUEUE_ADD_LAST);
+    CHECK_EQ(queue.count, 6);
+    static const int EXPECTED[4] = {50, 12, 13, 51};
+    for (int index = 0; index < 4; index++) {
+        CHECK(queue_advance(&queue));
+        CHECK_EQ(queue_current(&queue), EXPECTED[index]);
+    }
+    CHECK(!queue_advance(&queue));
+}
+
+static void a_full_queue_refuses_another_song(void)
+{
+    static uint16_t tracks[QUEUE_MAX];
+    Queue queue;
+    queue_init(&queue, 1);
+    queue_set(&queue, tracks, QUEUE_MAX, 0, false);
+    CHECK_EQ(queue_add(&queue, 7), QUEUE_ADD_FAILED);
+    CHECK_EQ(queue.count, QUEUE_MAX);
+}
+
 int main(void)
 {
     empty_queue_has_no_current_track_and_cannot_move();
@@ -157,5 +188,7 @@ int main(void)
     turning_shuffle_off_returns_to_list_order_at_the_current_track();
     same_seed_gives_the_same_shuffle();
     oversized_lists_are_truncated();
+    a_song_added_twice_plays_next_then_moves_to_the_end();
+    a_full_queue_refuses_another_song();
     return check_report();
 }

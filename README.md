@@ -27,7 +27,7 @@ Album art comes from the picture embedded in an album's first track. If that is 
 | Scroll wheel | Move focus |
 | OK tap | Select |
 | OK double press | Back; on a top-level tab, jump to the bottom bar (and back) |
-| OK hold | Open or close Now Playing |
+| OK hold | Open or close Now Playing. On a song row other than the playing one, while music is queued: play that song next; hold again to move it to the end of the queue |
 | VOL+ / VOL- | Volume (shown as an overlay) |
 | Power tap | Screen off / on |
 | Power hold 1.5 s | Power off |
