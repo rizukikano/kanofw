@@ -106,7 +106,7 @@ Run them with `..\toolchains\.venv\Scripts\python.exe`.
 | Code and vectors | `0x03050000` | `0x38000` max: images whose code ends above `0x03088000` do not boot (V185-V187); standalone image only; the stock slot holds `0x29C14`) |
 | Library names (`.high_ram`) | `0x0308E000` | 64 KB: album, artist and genre names. Song titles live in `kanofw.lib` |
 | Stack top | `0x03004000` | grows down |
-| Core 1 RAM (`0x01000000`) | `0x01000000` | 384 KB: start-up words for core 1 (16 KB area), covers, playback buffers, library index, then the core 1 FLAC decoder at `0x0105BE00` and its control block at `0x0105FF00` |
+| Core 1 RAM (`0x01000000`) | `0x01000000` | 384 KB: start-up words for core 1 (256 B area), covers, playback buffers, library index, then the core 1 FLAC decoder at `0x0105BE00` and its control block at `0x0105FF00` |
 
 Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
 

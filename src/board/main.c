@@ -352,9 +352,9 @@ static void load_library(void)
         uint32_t audio_bytes = (playback_memory_needed() + 3u) & ~3u;
         uint32_t used = CORE1_AREA_BYTES + cover_bytes + audio_bytes;
         playback_set_memory((void *)(base + cover_bytes), audio_bytes);
-        uint32_t library_bytes = CORE1_DECODER_BASE - EXTRA_RAM_BASE - used;
-        core1_room = library_bytes >= library_view_memory_needed();
-        library_view_set_memory((void *)(uintptr_t)(EXTRA_RAM_BASE + used), library_bytes);
+        core1_room = used + library_view_memory_needed() <= CORE1_DECODER_BASE - EXTRA_RAM_BASE;
+        library_view_set_memory((void *)(uintptr_t)(EXTRA_RAM_BASE + used),
+                                used < EXTRA_RAM_BYTES ? EXTRA_RAM_BYTES - used : 0);
     }
     SdStatus status = sdmmc_start();
     card_sectors = status.present && status.failure == SD_OK ? status.card.sectors : 0;

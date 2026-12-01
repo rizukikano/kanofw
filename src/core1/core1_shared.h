@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-#define CORE1_AREA_BYTES 0x4000u
+#define CORE1_AREA_BYTES 0x100u
 #define CORE1_READY_MAGIC 0x4B414E31u
 
 #define CORE1_DECODER_BASE 0x0105BE00u
