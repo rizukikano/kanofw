@@ -371,6 +371,53 @@ class TagsTest(unittest.TestCase):
         offset, size = int(tags["picture_offset"]), int(tags["picture_size"])
         self.assertEqual(SAMPLES["ff_alac16"][offset:offset + size], self.cover)
 
+    def gain_file(self, name, codec, suffix, metadata, extra=()):
+        path = Path(self.directory.name) / (name + suffix)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                        "sine=frequency=440:sample_rate=44100:duration=1", "-ac", "2", *codec,
+                        *metadata, *extra, str(path)], check=True)
+        self.paths[name] = path
+        return self.tags(name)
+
+    def test_replay_gain_in_flac_mp3_and_m4a(self):
+        both = ["-metadata", "REPLAYGAIN_TRACK_GAIN=-6.54 dB", "-metadata",
+                "REPLAYGAIN_ALBUM_GAIN=+3.2 dB"]
+        for name, codec, suffix in (("rg_flac", ("-c:a", "flac"), ".flac"),
+                                    ("rg_mp3", ("-c:a", "libmp3lame"), ".mp3")):
+            with self.subTest(name=name):
+                extra = ("-id3v2_version", "3") if suffix == ".mp3" else ()
+                tags = self.gain_file(name, codec, suffix, both, extra)
+                self.assertEqual((tags["gain_flags"], tags["gain_track"], tags["gain_album"]),
+                                 ("3", "-654", "320"))
+
+    def test_replay_gain_in_m4a_freeform_atoms(self):
+        def freeform(name, value):
+            return box(b"----", box(b"mean", bytes(4) + b"com.apple.iTunes") +
+                       box(b"name", bytes(4) + name) +
+                       box(b"data", struct.pack(">II", 1, 0) + value))
+
+        entry = mp4a(bytes([0x12, 0x10]))
+        data = m4a_file([freeform(b"replaygain_track_gain", b"-6.54 dB"),
+                         freeform(b"REPLAYGAIN_ALBUM_GAIN", b"+3.2 dB"),
+                         freeform(b"REPLAYGAIN_TRACK_PEAK", b"0.99"),
+                         ilst_item(b"\xa9nam", 1, b"Gain Song")], [mp4_track(entry)])
+        path = Path(self.directory.name) / "rg_hand.m4a"
+        path.write_bytes(data)
+        self.paths["rg_hand"] = path
+        tags = self.tags("rg_hand")
+        self.assertEqual((tags["title"], tags["gain_flags"], tags["gain_track"], tags["gain_album"]),
+                         ("Gain Song", "3", "-654", "320"))
+
+    def test_replay_gain_absent_or_one_sided(self):
+        tags = self.gain_file("rg_none", ("-c:a", "flac"), ".flac", ())
+        self.assertEqual((tags["gain_flags"], tags["gain_track"]), ("0", "0"))
+        tags = self.gain_file("rg_one", ("-c:a", "flac"), ".flac",
+                              ["-metadata", "replaygain_album_gain=-1 dB"])
+        self.assertEqual((tags["gain_flags"], tags["gain_album"]), ("2", "-100"))
+        tags = self.gain_file("rg_bad", ("-c:a", "flac"), ".flac",
+                              ["-metadata", "REPLAYGAIN_TRACK_GAIN=loud"])
+        self.assertEqual(tags["gain_flags"], "0")
+
     def test_m4a_unsupported_streams_are_refused(self):
         for name in ("ff_flac", "ff_video", "m4a_he", "m4a_surround"):
             result = subprocess.run([str(TOOL), str(self.paths[name])], capture_output=True)

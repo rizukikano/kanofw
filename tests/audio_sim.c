@@ -62,6 +62,11 @@ void device_set_brightness(int level)
     (void)level;
 }
 
+void audio_set_replay_mode(int mode)
+{
+    (void)mode;
+}
+
 void audio_set_eq(const EqSettings *settings)
 {
     (void)settings;

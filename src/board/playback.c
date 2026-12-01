@@ -15,6 +15,7 @@
 #include "mp4.h"
 #include "wav.h"
 #include "pcm_ring.h"
+#include "replay_gain.h"
 #include "radio.h"
 #include "timing.h"
 
@@ -48,6 +49,7 @@ typedef struct AlacStream {
 } AlacStream;
 
 typedef struct PlaybackMemory {
+    TrackTags tags;
     int32_t left[FLAC_MAX_BLOCK];
     int32_t right[FLAC_MAX_BLOCK];
     union {
@@ -96,6 +98,11 @@ static int volume_level;
 static bool bluetooth_active;
 static bool streaming;
 static uint32_t bluetooth_gain;
+static uint32_t replay_factor;
+static int replay_mode;
+static uint8_t replay_flags;
+static int16_t replay_track_cb;
+static int16_t replay_album_cb;
 static uint8_t target_volume;
 static uint8_t applied_volume;
 
@@ -180,6 +187,17 @@ static int read_block(void)
     return count;
 }
 
+static void apply_replay(int32_t *left, int32_t *right, int count)
+{
+    int32_t limit = (int32_t)((1u << (track_bits - 1)) - 1);
+    for (int index = 0; index < count; index++) {
+        int64_t first = ((int64_t)left[index] * replay_factor) >> 16;
+        int64_t second = ((int64_t)right[index] * replay_factor) >> 16;
+        left[index] = (int32_t)(first > limit ? limit : first < -limit - 1 ? -limit - 1 : first);
+        right[index] = (int32_t)(second > limit ? limit : second < -limit - 1 ? -limit - 1 : second);
+    }
+}
+
 static void decode_into_ring(void)
 {
     if (pending_count == 0) {
@@ -188,6 +206,9 @@ static void decode_into_ring(void)
         if (count <= 0) {
             decoding_done = true;
             return;
+        }
+        if (replay_factor != 0 && replay_factor != REPLAY_UNITY) {
+            apply_replay(memory->left, memory->right, count);
         }
         eq_process(&eq, memory->left, memory->right, count, track_bits);
         if (bluetooth_active) {
@@ -422,6 +443,12 @@ static bool open_track(int track)
         return false;
     }
     format = kind;
+    TrackTags *tags = &memory->tags;
+    bool tagged = tags_read(&source, tags);
+    replay_flags = tagged ? tags->gain_flags : 0;
+    replay_track_cb = tags->gain_track_cb;
+    replay_album_cb = tags->gain_album_cb;
+    replay_factor = replay_gain_for(replay_mode, replay_flags, replay_track_cb, replay_album_cb);
     track_rate = rate;
     eq_configure(&eq, &eq_settings, rate);
     return true;
@@ -608,6 +635,12 @@ void playback_timing(uint32_t *gap_ms, const char **region, uint32_t *decode_per
     uint32_t audio_ms = output_rate != 0 ? (uint32_t)((uint64_t)decoded_frames * 1000 / output_rate) : 0;
     *decode_percent = audio_ms != 0 ? decode_ms * 100 / audio_ms : 0;
     worst_gap_ms = 0;
+}
+
+void audio_set_replay_mode(int mode)
+{
+    replay_mode = mode;
+    replay_factor = replay_gain_for(replay_mode, replay_flags, replay_track_cb, replay_album_cb);
 }
 
 void audio_set_eq(const EqSettings *settings)

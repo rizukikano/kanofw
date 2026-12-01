@@ -54,7 +54,8 @@ typedef struct SavedImage {
     uint8_t auto_off;
     uint8_t pause_on_unplug;
     uint8_t start_screen;
-    uint8_t reserved[18];
+    uint8_t replay_mode;
+    uint8_t reserved[17];
 } SavedImage;
 
 typedef struct SaveDevice {

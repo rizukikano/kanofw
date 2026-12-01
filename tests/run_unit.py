@@ -17,6 +17,7 @@ SOURCES = {
     "test_pcm_ring": ["media/pcm_ring.c"],
     "test_save_file": ["fs/save_file.c"],
     "test_battery": ["ui/battery.c"],
+    "test_replay_gain": ["media/replay_gain.c"],
     "test_eq_presets": ["media/eq.c", "media/eq_tables.c"],
     "test_library_file": ["library/library_file.c"],
     "test_power_policy": ["ui/power_policy.c", "ui/format.c"],

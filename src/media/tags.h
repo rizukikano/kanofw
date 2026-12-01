@@ -23,6 +23,11 @@ typedef enum MediaFormat {
     MEDIA_M4A
 } MediaFormat;
 
+enum {
+    TAG_GAIN_TRACK = 1,
+    TAG_GAIN_ALBUM = 2
+};
+
 typedef struct TrackTags {
     MediaFormat format;
     char title[TAG_TITLE_MAX];
@@ -37,6 +42,9 @@ typedef struct TrackTags {
     uint32_t sample_rate;
     uint8_t channels;
     uint8_t bits;
+    int16_t gain_track_cb;
+    int16_t gain_album_cb;
+    uint8_t gain_flags;
     uint32_t picture_offset;
     uint32_t picture_size;
     bool picture_is_front;

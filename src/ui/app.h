@@ -5,6 +5,7 @@
 
 #include "gfx.h"
 #include "power_policy.h"
+#include "replay_gain.h"
 #include "eq_tables.h"
 #include "queue.h"
 #include "save_file.h"
@@ -109,6 +110,7 @@ typedef struct App {
     uint8_t sleep_minutes;
     uint8_t accent;
     uint8_t start_screen;
+    uint8_t replay_mode;
     uint32_t sleep_deadline;
     int8_t unlock_steps;
     bool letter_mode;

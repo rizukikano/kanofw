@@ -152,6 +152,15 @@ sound settings. The volume keys set the player's volume; hold OK for one second 
 About 20 ms of delay. The player's clock and the computer's differ slightly, so now and then one
 sample is dropped or repeated to stay in step. Music on the card can't play while in this mode.
 
+## Volume levelling (ReplayGain)
+
+Settings → **Volume levelling**: Off, Track or Album. The player reads the `REPLAYGAIN_TRACK_GAIN`
+and `REPLAYGAIN_ALBUM_GAIN` tags (FLAC and Ogg-style comments, ID3 `TXXX`, MP4 `----` atoms) and
+scales each song by that many decibels before the EQ. Track mode uses the track value, Album mode the
+album value; each falls back to the other when only one is present, and songs without tags play
+unchanged. Boosts are capped at +3 dB, because the peak tags are not read and a larger boost could
+clip; cuts go down to -24 dB.
+
 ## Gapless playback
 
 When a song ends, the next one is decoded straight into the same audio buffer, so albums play

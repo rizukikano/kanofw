@@ -30,6 +30,8 @@ static void print_tags(const TrackTags *tags)
     printf("year=%u\ntrack=%u\ndisc=%u\nduration_ms=%u\nsample_rate=%u\nchannels=%u\nbits=%u\n",
            tags->year, tags->track, tags->disc, tags->duration_ms, tags->sample_rate,
            tags->channels, tags->bits);
+    printf("gain_flags=%u\ngain_track=%d\ngain_album=%d\n", tags->gain_flags, tags->gain_track_cb,
+           tags->gain_album_cb);
     printf("picture_offset=%u\npicture_size=%u\npicture_front=%d\n", tags->picture_offset,
            tags->picture_size, tags->picture_is_front);
 }

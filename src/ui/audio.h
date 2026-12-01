@@ -12,4 +12,5 @@ uint32_t audio_position_ms(void);
 bool audio_track_ended(void);
 void audio_set_volume(int volume);
 void audio_set_eq(const EqSettings *settings);
+void audio_set_replay_mode(int mode);
 void audio_tick(uint32_t elapsed_ms);

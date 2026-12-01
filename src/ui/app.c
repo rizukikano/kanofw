@@ -659,6 +659,10 @@ static void activate(App *app, const Item *item)
             app->sleep_timer = next_choice(app, POWER_SLEEP_TIMER, app->sleep_timer);
             app->sleep_deadline = app->now + power_choice_ms(POWER_SLEEP_TIMER, app->sleep_timer);
             app->sleep_minutes = 0;
+        } else if (item->value == SETTING_REPLAY_GAIN) {
+            app->replay_mode = (uint8_t)((app->replay_mode + 1) % REPLAY_MODES);
+            audio_set_replay_mode(app->replay_mode);
+            app->save_wanted = true;
         } else if (item->value == SETTING_START_SCREEN) {
             app->start_screen = (uint8_t)((app->start_screen + 1) % START_SCREENS);
             app->save_wanted = true;
@@ -1025,6 +1029,7 @@ void app_export(const App *app, SavedImage *image)
     image->spare = app->accent;
     image->power_marker = POWER_SAVED_MARKER;
     image->start_screen = app->start_screen;
+    image->replay_mode = app->replay_mode;
     image->screen_timeout = app->screen_timeout;
     image->auto_off = app->auto_off;
     image->pause_on_unplug = app->pause_on_unplug ? 1 : 0;
@@ -1105,6 +1110,8 @@ void app_import(App *app, const SavedImage *image)
         app->auto_off = image->auto_off;
         app->pause_on_unplug = image->pause_on_unplug != 0;
         app->start_screen = image->start_screen < START_SCREENS ? image->start_screen : 0;
+        app->replay_mode = image->replay_mode < REPLAY_MODES ? image->replay_mode : 0;
+        audio_set_replay_mode(app->replay_mode);
     }
     memcpy(app->eq_slots, image->presets, sizeof app->eq_slots);
     app->eq = eq_defaults();

@@ -1,6 +1,7 @@
 #include "tags.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "text.h"
 
@@ -52,7 +53,9 @@ typedef enum Field {
     FIELD_TRACK,
     FIELD_DISC,
     FIELD_YEAR,
-    FIELD_GENRE
+    FIELD_GENRE,
+    FIELD_GAIN_TRACK,
+    FIELD_GAIN_ALBUM
 } Field;
 
 static const char *const ID3V1_GENRES[GENRE_TABLE_SIZE] = {
@@ -158,8 +161,46 @@ static void resolve_genre(TrackTags *tags)
     }
 }
 
+static void store_gain(TrackTags *tags, Field field, const char *text)
+{
+    const char *cursor = text;
+    while (*cursor == ' ') {
+        cursor++;
+    }
+    bool negative = *cursor == '-';
+    cursor += (*cursor == '-' || *cursor == '+') ? 1 : 0;
+    if (*cursor < '0' || *cursor > '9') {
+        return;
+    }
+    int whole = 0;
+    for (; *cursor >= '0' && *cursor <= '9'; cursor++) {
+        whole = whole < 100 ? whole * 10 + (*cursor - '0') : whole;
+    }
+    int hundredths = 0;
+    if (*cursor == '.') {
+        cursor++;
+        for (int digit = 0; digit < 2; digit++) {
+            int next = *cursor >= '0' && *cursor <= '9' ? *cursor++ - '0' : 0;
+            hundredths = hundredths * 10 + next;
+        }
+    }
+    int value = whole * 100 + hundredths;
+    int16_t centibels = (int16_t)(negative ? -value : value);
+    if (field == FIELD_GAIN_TRACK) {
+        tags->gain_track_cb = centibels;
+        tags->gain_flags |= TAG_GAIN_TRACK;
+    } else {
+        tags->gain_album_cb = centibels;
+        tags->gain_flags |= TAG_GAIN_ALBUM;
+    }
+}
+
 static void store_number(TrackTags *tags, Field field, const char *text)
 {
+    if (field == FIELD_GAIN_TRACK || field == FIELD_GAIN_ALBUM) {
+        store_gain(tags, field, text);
+        return;
+    }
     int value = text_leading_number(text);
     if (value < 0) {
         return;
@@ -219,6 +260,8 @@ static Field vorbis_field(const uint8_t *key, uint32_t length)
         {"TRACKNUMBER", FIELD_TRACK}, {"DISCNUMBER", FIELD_DISC},
         {"DATE", FIELD_YEAR},         {"YEAR", FIELD_YEAR},
         {"GENRE", FIELD_GENRE},
+        {"REPLAYGAIN_TRACK_GAIN", FIELD_GAIN_TRACK},
+        {"REPLAYGAIN_ALBUM_GAIN", FIELD_GAIN_ALBUM},
     };
     for (size_t index = 0; index < sizeof KEYS / sizeof KEYS[0]; index++) {
         if (text_key_equals(key, length, KEYS[index].name)) {
@@ -414,11 +457,40 @@ static uint32_t id3_frames_start(Reader *reader, uint8_t version, uint8_t flags)
     return ID3_HEADER + (version == 3 ? 4 + be32(word) : syncsafe(word));
 }
 
+static void read_id3_gain(Reader *reader, TrackTags *tags, uint32_t offset, uint32_t size)
+{
+    uint32_t take = min_u32(size, FIELD_BUFFER);
+    if (take < 3 || !read_at(reader, offset, reader->buffer, take)) {
+        return;
+    }
+    TextEncoding encoding = id3_encoding(reader->buffer[0]);
+    char key[32];
+    uint32_t value = 1 + text_terminator_end(reader->buffer + 1, take - 1, encoding);
+    if (value >= take) {
+        return;
+    }
+    text_to_utf8(key, sizeof key, reader->buffer + 1, value - 1, encoding);
+    uint32_t length = (uint32_t)strlen(key);
+    Field field = FIELD_NONE;
+    if (text_key_equals((const uint8_t *)key, length, "REPLAYGAIN_TRACK_GAIN")) {
+        field = FIELD_GAIN_TRACK;
+    } else if (text_key_equals((const uint8_t *)key, length, "REPLAYGAIN_ALBUM_GAIN")) {
+        field = FIELD_GAIN_ALBUM;
+    }
+    if (field != FIELD_NONE) {
+        store_field(tags, field, reader->buffer + value, take - value, encoding);
+    }
+}
+
 static void read_id3_frame(Reader *reader, TrackTags *tags, const uint8_t *header,
                            uint32_t data, uint32_t size, bool short_ids)
 {
     if (short_ids ? same(header, "PIC", 3) : same(header, "APIC", 4)) {
         read_id3_picture(reader, tags, data, size, short_ids);
+        return;
+    }
+    if (!short_ids && same(header, "TXXX", 4)) {
+        read_id3_gain(reader, tags, data, size);
         return;
     }
     Field field = id3_field(header, short_ids);
@@ -986,11 +1058,43 @@ static void read_mp4_genre(Reader *reader, uint32_t offset, uint32_t length, Tra
     }
 }
 
+static void read_mp4_freeform(Reader *reader, TrackTags *tags, const Mp4Box *item)
+{
+    Field field = FIELD_NONE;
+    Mp4Box child;
+    uint32_t offset = item->body;
+    for (int count = 0; count < 4 && mp4_box(reader, offset, item->end, &child); count++) {
+        offset = child.end;
+        uint32_t length = child.end - child.body;
+        if (same(child.type, "name", 4) && length > 4) {
+            uint32_t take = min_u32(length - 4, 40);
+            if (!read_at(reader, child.body + 4, reader->buffer, take)) {
+                return;
+            }
+            if (text_key_equals(reader->buffer, take, "REPLAYGAIN_TRACK_GAIN")) {
+                field = FIELD_GAIN_TRACK;
+            } else if (text_key_equals(reader->buffer, take, "REPLAYGAIN_ALBUM_GAIN")) {
+                field = FIELD_GAIN_ALBUM;
+            }
+        } else if (same(child.type, "data", 4) && field != FIELD_NONE && length > 8) {
+            uint32_t take = min_u32(length - 8, 40);
+            if (read_at(reader, child.body + 8, reader->buffer, take)) {
+                store_field(tags, field, reader->buffer, take, TEXT_UTF8);
+            }
+            return;
+        }
+    }
+}
+
 static void read_mp4_item(Reader *reader, Mp4State *state, const Mp4Box *item)
 {
     TrackTags *tags = state->tags;
     uint8_t header[8];
     Mp4Box data;
+    if (same(item->type, "----", 4)) {
+        read_mp4_freeform(reader, tags, item);
+        return;
+    }
     if (!mp4_box(reader, item->body, item->end, &data) || !same(data.type, "data", 4) ||
         data.end - data.body < 8 || !read_at(reader, data.body, header, 8)) {
         return;
