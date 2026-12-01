@@ -1,12 +1,14 @@
 #include "audio.h"
+#include "library.h"
 
 static bool paused;
 static bool loaded;
 static uint32_t position;
+static uint32_t duration;
 
 bool audio_play_track(int track, uint32_t start_ms)
 {
-    (void)track;
+    duration = (uint32_t)library_track(track).seconds * 1000;
     loaded = true;
     paused = false;
     position = start_ms;
@@ -30,7 +32,9 @@ uint32_t audio_position_ms(void)
 
 bool audio_track_ended(void)
 {
-    return false;
+    bool ended = loaded && position >= duration;
+    loaded = loaded && !ended;
+    return ended;
 }
 
 void audio_set_volume(int volume)

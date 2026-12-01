@@ -4,6 +4,10 @@
 
 #include "ui.h"
 
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION 0
+#endif
+
 enum {
     CHIP_Y = 8,
     CHIP_GAP = 8,
@@ -602,9 +606,24 @@ static void build_settings(Ui *ui)
     info_row(ui, y, "Power",
              battery.charging ? "Charging" : battery.usb_power ? "USB, not charging" : "Battery");
     y += INFO_ROW + 8;
+    ui_section(ui, y, "Library");
+    y += SECTION_GAP;
+    text_format(text, sizeof text, "%u", (unsigned)library_track_count());
+    info_row(ui, y, "Songs", text);
+    y += INFO_ROW;
+    text_format(text, sizeof text, "%u", (unsigned)library_album_count());
+    info_row(ui, y, "Albums", text);
+    y += INFO_ROW;
+    text_format(text, sizeof text, "%u", (unsigned)library_artist_count());
+    info_row(ui, y, "Artists", text);
+    y += INFO_ROW;
+    text_format(text, sizeof text, "%u KB free", (unsigned)(library_name_memory_free() / 1024));
+    info_row(ui, y, "Name memory", text);
+    y += INFO_ROW + 8;
     ui_section(ui, y, "About");
     y += SECTION_GAP;
-    info_row(ui, y, "Firmware", "neofw");
+    text_format(text, sizeof text, "neofw V%u", (unsigned)FIRMWARE_VERSION);
+    info_row(ui, y, "Firmware", text);
     bottom_padding(ui, y + INFO_ROW);
 }
 

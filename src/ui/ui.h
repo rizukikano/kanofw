@@ -30,7 +30,8 @@ enum {
     UI_MAX_ITEMS = 1100,
     UI_MAX_LIST = 512,
     MARGIN = 12,
-    FOCUS_MARGIN = 16
+    FOCUS_MARGIN = 16,
+    TAIL_SCROLL_STEP = 40
 };
 
 typedef enum ItemKind {

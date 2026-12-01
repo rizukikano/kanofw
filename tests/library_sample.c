@@ -82,6 +82,11 @@ Album library_album(int index)
     return ALBUMS[index];
 }
 
+uint32_t library_name_memory_free(void)
+{
+    return 41 * 1024;
+}
+
 int library_track_count(void)
 {
     return COUNT(TRACKS);

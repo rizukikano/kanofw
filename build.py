@@ -45,7 +45,8 @@ def main():
         speed = "-O2" if name in FAST_SOURCES else "-Os"
         target = BUILD / "objects" / (name.replace("/", "_") + ".o")
         target.parent.mkdir(exist_ok=True)
-        subprocess.run([str(gcc), *FLAGS, speed, *includes, "-c", str(source), "-o", str(target)],
+        subprocess.run([str(gcc), *FLAGS, speed, f"-DFIRMWARE_VERSION={args.version}", *includes, "-c",
+                        str(source), "-o", str(target)],
                        check=True)
         objects.append(target)
     subprocess.run([str(gcc), *FLAGS, *LINK_FLAGS, f"-Wl,-Map,{BUILD / 'neofw.map'}",

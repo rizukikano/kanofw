@@ -190,11 +190,16 @@ static void follow_focus(App *app)
     Ui *ui = &shared_ui;
     layout(app, ui, NULL);
     View *view = app_view(app);
+    int past_end = view->focus - (ui->count - 1);
     view->focus = (int16_t)clamp(view->focus, 0, ui->count > 0 ? ui->count - 1 : 0);
     int max_scroll = ui->content_height - ui->viewport.h;
     max_scroll = max_scroll > 0 ? max_scroll : 0;
     if (ui->count == 0 || view->kind == VIEW_PLAYER) {
         view->target_y = clamp(view->target_y, 0, max_scroll);
+        return;
+    }
+    if (past_end > 0) {
+        view->target_y = clamp(view->target_y + past_end * TAIL_SCROLL_STEP, 0, max_scroll);
         return;
     }
     const Item *item = &ui->items[view->focus];
@@ -904,8 +909,7 @@ static void advance_playback(App *app, uint32_t elapsed)
     }
     (void)elapsed;
     player->position_ms = audio_position_ms();
-    uint32_t duration = (uint32_t)library_track(app_current_track(app)).seconds * 1000;
-    if (!audio_track_ended() && player->position_ms < duration) {
+    if (!audio_track_ended()) {
         return;
     }
     player->playing = false;

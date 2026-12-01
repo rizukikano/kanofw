@@ -30,6 +30,7 @@ bool library_cover(int album, bool large, Cover *cover);
 int library_album_count(void);
 Album library_album(int index);
 int library_track_count(void);
+uint32_t library_name_memory_free(void);
 Track library_track(int index);
 uint32_t library_track_id(int index);
 int library_artist_count(void);

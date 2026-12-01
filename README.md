@@ -119,7 +119,8 @@ The **Settings** tab, fourth in the bottom bar. Brightness: tap the row, turn th
 levels, PWM on the backlight pin), tap or double-press OK to finish. Equalizer: a 5-band parametric EQ (low shelf, three peaks, high shelf). On a band, each tap moves to frequency (20 Hz to 20 kHz in third-octave steps), gain (-12 to +12 dB) and Q (0.5 to 4.0); the wheel changes the highlighted value. The volume is lowered by the largest boost plus half of the other boosts so that boosts do not clip. Battery level, voltage and
 charging state are shown there and as a small gauge in the top-right corner of the main screens.
 The battery percentage comes from the voltage (averaged over 32 readings), so it moves a little
-under load.
+under load. Below the last row, keep turning the wheel to scroll on to the Battery, Library (songs,
+albums, artists, name memory left) and About (firmware version) sections.
 
 ## Bluetooth
 
@@ -148,6 +149,13 @@ Bluetooth, with the player's EQ. Formats: 16 or 24-bit at 44.1 or 48 kHz; pick o
 sound settings. The volume keys set the player's volume; hold OK for one second or unplug to finish.
 About 20 ms of delay. The player's clock and the computer's differ slightly, so now and then one
 sample is dropped or repeated to stay in step. Music on the card can't play while in this mode.
+
+## Gapless playback
+
+When a song ends, the next one is decoded straight into the same audio buffer, so albums play
+through without a gap (FLAC and WAV exactly; MP3 keeps the encoder's own padding). If the next song
+has a different sample rate, the buffer plays out first and the DAC restarts, which leaves a short
+pause. Skipping or seeking fades the old sound out over about 15 ms instead of cutting it.
 
 ## Power
 

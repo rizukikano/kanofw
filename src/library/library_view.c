@@ -101,6 +101,13 @@ uint8_t *library_view_spare(uint32_t *bytes)
     return (uint8_t *)name_pool + used;
 }
 
+uint32_t library_name_memory_free(void)
+{
+    uint32_t bytes;
+    library_view_spare(&bytes);
+    return bytes;
+}
+
 uint32_t library_view_memory_needed(void)
 {
     return INDEX_MAX_TRACKS * sizeof(IndexTrack);

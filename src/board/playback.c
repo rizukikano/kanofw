@@ -34,7 +34,8 @@ enum {
     ROUTE_FADE_DIVISOR = 100,
     ROUTE_SETTLE_MS = 20,
     REFILL_FRAMES = 1024,
-    MAX_OUTPUT_BITS = 24
+    MAX_OUTPUT_BITS = 24,
+    DRAIN_LIMIT_MS = 500
 };
 
 typedef struct PlaybackMemory {
@@ -62,10 +63,11 @@ static uint32_t track_rate;
 static bool playing;
 static bool paused;
 static bool ended;
+static bool end_reported;
 static bool decoding_done;
 static int pending_offset;
 static int pending_count;
-static uint64_t base_frames;
+static int64_t base_frames;
 static uint32_t duration_ms;
 extern const char *service_region;
 static uint32_t last_service_ms;
@@ -238,9 +240,10 @@ void playback_service(void)
     while (!decoding_done && pcm_ring_free(&ring) >= (pending_count > 0 ? 1u : REFILL_FRAMES)) {
         decode_into_ring();
     }
-    if (decoding_done && pending_count == 0 && ring.queued == 0) {
-        playing = false;
-        ended = true;
+    if (decoding_done && pending_count == 0) {
+        ended = ended || !end_reported;
+        end_reported = true;
+        playing = ring.queued != 0;
     }
 }
 
@@ -360,10 +363,32 @@ static void reset_decoder_state(void)
     pending_count = 0;
     decoding_done = false;
     ended = false;
+    end_reported = false;
+}
+
+static void drain_ring(void)
+{
+    uint32_t started = millis();
+    while (ring.queued > 0 && millis() - started < DRAIN_LIMIT_MS) {
+        pcm_ring_update(&ring, read_frame());
+    }
+}
+
+static void fade_before_jump(void)
+{
+    if (playing && !paused) {
+        silence_ring_ahead();
+        delay_ms(ROUTE_SETTLE_MS);
+    }
 }
 
 bool audio_play_track(int track, uint32_t start_ms)
 {
+    bool follows = output_up && playing && !paused && decoding_done && pending_count == 0 &&
+                   start_ms == 0;
+    if (!follows && output_up) {
+        fade_before_jump();
+    }
     playing = false;
     paused = false;
     if (!open_track(track)) {
@@ -373,10 +398,16 @@ bool audio_play_track(int track, uint32_t start_ms)
     base_frames = 0;
     bool rate_changed = !output_up || output_rate != track_rate;
     if (rate_changed) {
+        if (follows) {
+            drain_ring();
+        }
         close_output();
         if (!open_output(track_rate)) {
             return false;
         }
+    } else if (follows) {
+        base_frames = -(int64_t)ring.written_total;
+        prefill();
     } else {
         pcm_ring_flush(&ring, read_frame());
         prefill();
@@ -426,10 +457,11 @@ void audio_seek_ms(uint32_t position_ms)
     } else {
         flac_seek_bytes(&memory->stream.flac, target);
     }
+    fade_before_jump();
     reset_decoder_state();
     eq_reset(&eq);
     pcm_ring_flush(&ring, read_frame());
-    base_frames = (uint64_t)position_ms * output_rate / 1000;
+    base_frames = (int64_t)((uint64_t)position_ms * output_rate / 1000);
 }
 
 uint32_t audio_position_ms(void)
@@ -437,7 +469,8 @@ uint32_t audio_position_ms(void)
     if (!output_up || output_rate == 0) {
         return 0;
     }
-    return (uint32_t)((base_frames + pcm_ring_consumed(&ring)) * 1000 / output_rate);
+    int64_t frames = base_frames + (int64_t)pcm_ring_consumed(&ring);
+    return frames > 0 ? (uint32_t)(frames * 1000 / output_rate) : 0;
 }
 
 bool audio_track_ended(void)
