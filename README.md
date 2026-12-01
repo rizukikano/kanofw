@@ -124,6 +124,10 @@ system: it only overwrites the 16 sectors that already belong to this file, alte
 two copies and reading each write back. Songs are remembered by where their file starts on the
 card, so re-copying a song forgets its like.
 
+## Standalone image
+
+`python build.py --standalone --version N` builds a 1 MB container made by `tools/pack.py` without any Fosi file. The standalone V167 image was flashed and booted on a player; library scan and playback ran normally.
+
 ## License
 
 GNU General Public License v3.0 or later. See `LICENSE`. Written from scratch; the Fosi and NeoPod projects were used only as references for hardware facts (register addresses, pins, init sequences). Fonts in `assets/fonts` keep their own licences.
