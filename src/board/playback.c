@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "aac.h"
 #include "alac.h"
 #include "dac.h"
 #include "dmac.h"
@@ -54,6 +55,7 @@ typedef struct PlaybackMemory {
         Mp3Stream mp3;
         WavStream wav;
         AlacStream alac;
+        AacStream aac;
     } stream;
 } PlaybackMemory;
 
@@ -73,6 +75,7 @@ static bool playing;
 static bool paused;
 static bool ended;
 static bool end_reported;
+static bool lossless_m4a;
 static bool decoding_done;
 static int pending_offset;
 static int pending_count;
@@ -153,6 +156,9 @@ static int read_block(void)
     }
     if (format == MEDIA_FLAC) {
         return flac_read_block(&memory->stream.flac, memory->left, memory->right, FLAC_MAX_BLOCK);
+    }
+    if (format == MEDIA_M4A && !lossless_m4a) {
+        return aac_read_block(&memory->stream.aac, memory->left, memory->right, FLAC_MAX_BLOCK);
     }
     if (format == MEDIA_M4A) {
         AlacStream *alac = &memory->stream.alac;
@@ -327,21 +333,36 @@ static bool open_output(uint32_t rate)
 static bool open_m4a(uint32_t *rate)
 {
     AlacStream *alac = &memory->stream.alac;
-    if (!mp4_open(&alac->track, &source) || alac->track.codec != MP4_CODEC_ALAC ||
-        !alac_configure(&alac->decoder, &source, alac->track.config, alac->track.config_length)) {
-        return false;
-    }
-    alac->next_packet = 0;
+    lossless_m4a = mp4_open(&alac->track, &source) && alac->track.codec == MP4_CODEC_ALAC;
     audio_offset = 0;
-    *rate = alac->decoder.sample_rate;
-    track_bits = alac->decoder.bits;
+    if (lossless_m4a) {
+        if (!alac_configure(&alac->decoder, &source, alac->track.config,
+                            alac->track.config_length)) {
+            return false;
+        }
+        alac->next_packet = 0;
+        *rate = alac->decoder.sample_rate;
+        track_bits = alac->decoder.bits;
+        duration_ms = mp4_duration_ms(&alac->track);
+    } else {
+        AacStream *aac = &memory->stream.aac;
+        if (!aac_open(aac, &source)) {
+            return false;
+        }
+        *rate = aac->sample_rate;
+        track_bits = aac->bits;
+        duration_ms = aac_duration_ms(aac);
+    }
     shift = 32 - track_bits;
-    duration_ms = mp4_duration_ms(&alac->track);
     return true;
 }
 
 static uint32_t seek_m4a(uint32_t position_ms)
 {
+    if (!lossless_m4a) {
+        aac_seek_ms(&memory->stream.aac, position_ms);
+        return position_ms;
+    }
     AlacStream *alac = &memory->stream.alac;
     uint64_t frame = (uint64_t)position_ms * track_rate / 1000;
     alac->next_packet = (uint32_t)(frame / alac->decoder.frame_length);
