@@ -1,0 +1,68 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "fat.h"
+
+#ifndef INDEX_MAX_TRACKS
+#define INDEX_MAX_TRACKS 6000
+#endif
+
+enum {
+    INDEX_MAX_ALBUMS = 1024,
+    INDEX_MAX_ARTISTS = 512,
+    INDEX_MAX_GENRES = 64,
+    INDEX_NO_GENRE = 0xFF,
+    INDEX_MAX_DEPTH = 8
+};
+
+typedef struct IndexTrack {
+    uint32_t first_cluster;
+    uint32_t size;
+    uint16_t album;
+    uint16_t seconds;
+    uint32_t title : 18;
+    uint32_t number : 8;
+    uint32_t disc : 3;
+    uint32_t format : 2;
+    uint32_t contiguous : 1;
+} IndexTrack;
+
+typedef struct IndexAlbum {
+    uint32_t title;
+    uint16_t artist;
+    uint16_t first_track;
+    uint16_t track_count;
+    uint16_t year;
+    uint16_t original;
+    uint8_t genre;
+    uint32_t cover_cluster;
+    uint32_t cover_size;
+} IndexAlbum;
+
+typedef struct IndexName {
+    uint32_t text;
+    uint16_t original;
+} IndexName;
+
+typedef struct LibraryIndex {
+    IndexTrack *tracks;
+    IndexAlbum albums[INDEX_MAX_ALBUMS];
+    IndexName artists[INDEX_MAX_ARTISTS];
+    IndexName genres[INDEX_MAX_GENRES];
+    int track_count;
+    int album_count;
+    int artist_count;
+    int genre_count;
+    uint32_t pool_used;
+    uint32_t files_seen;
+    bool truncated;
+    char *pool;
+    uint32_t pool_size;
+} LibraryIndex;
+
+typedef void (*IndexProgress)(void *context, int tracks);
+
+void index_build(LibraryIndex *index, Fat *fat, IndexProgress progress, void *context);
+const char *index_text(const LibraryIndex *index, uint32_t offset);

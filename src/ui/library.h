@@ -1,0 +1,39 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct Album {
+    const char *title;
+    uint16_t artist;
+    uint8_t genre;
+    uint16_t year;
+    uint16_t cover_top;
+    uint16_t cover_bottom;
+    uint16_t first_track;
+    uint16_t track_count;
+} Album;
+
+typedef struct Track {
+    const char *title;
+    uint16_t album;
+    uint8_t number;
+    uint16_t seconds;
+} Track;
+
+typedef struct Cover {
+    const uint16_t *pixels;
+    int side;
+} Cover;
+
+bool library_cover(int album, bool large, Cover *cover);
+int library_album_count(void);
+Album library_album(int index);
+int library_track_count(void);
+Track library_track(int index);
+uint32_t library_track_id(int index);
+int library_artist_count(void);
+const char *library_artist(int index);
+int library_genre_count(void);
+const char *library_genre(int index);
+uint16_t library_genre_color(int index);

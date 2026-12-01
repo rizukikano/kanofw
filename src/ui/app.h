@@ -1,0 +1,99 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "gfx.h"
+#include "queue.h"
+#include "save_file.h"
+
+enum {
+    APP_SHELVES = 4,
+    APP_VIEW_DEPTH = 6,
+    APP_HISTORY = 32,
+    APP_MAX_TRACKS = 8192,
+    APP_VOLUME_MAX = 30,
+    APP_TOAST_LENGTH = 48
+};
+
+typedef enum AppKey {
+    APP_KEY_WHEEL,
+    APP_KEY_SELECT,
+    APP_KEY_BACK,
+    APP_KEY_HOLD,
+    APP_KEY_VOLUME
+} AppKey;
+
+typedef enum ViewKind {
+    VIEW_HOME,
+    VIEW_EXPLORE,
+    VIEW_LIBRARY,
+    VIEW_ALBUM,
+    VIEW_ARTIST,
+    VIEW_TRACKS,
+    VIEW_SETTINGS,
+    VIEW_PLAYER
+} ViewKind;
+
+typedef enum TrackSource {
+    SOURCE_ALL,
+    SOURCE_LIKED,
+    SOURCE_HISTORY,
+    SOURCE_GENRE
+} TrackSource;
+
+typedef struct View {
+    uint8_t kind;
+    int16_t arg;
+    int16_t focus;
+    int scroll_y;
+    int target_y;
+    int16_t shelf_x[APP_SHELVES];
+    int16_t shelf_target[APP_SHELVES];
+} View;
+
+typedef struct Player {
+    Queue queue;
+    bool playing;
+    uint32_t position_ms;
+    uint8_t volume;
+    char source[40];
+} Player;
+
+typedef struct App {
+    View views[APP_VIEW_DEPTH];
+    int depth;
+    int tab;
+    bool nav_focused;
+    int nav_focus;
+    int library_chip;
+    bool scrubbing;
+    bool adjusting;
+    uint8_t brightness;
+    uint8_t eq_preset;
+    Player player;
+    uint8_t liked[APP_MAX_TRACKS / 8];
+    uint16_t history[APP_HISTORY];
+    int history_count;
+    uint32_t now;
+    uint32_t volume_until;
+    uint32_t toast_until;
+    char toast[APP_TOAST_LENGTH];
+    uint32_t shown_second;
+    bool dirty;
+    bool save_wanted;
+    bool resume_pending;
+    bool usb_requested;
+} App;
+
+void app_init(App *app, uint32_t now_ms);
+void app_key(App *app, AppKey key, int amount);
+void app_tick(App *app, uint32_t now_ms);
+bool app_wants_frame(const App *app);
+void app_draw(App *app, Canvas *canvas);
+void app_frame_done(App *app);
+bool app_take_save_request(App *app);
+void app_notify(App *app, const char *text);
+bool app_take_usb_request(App *app);
+void app_export(const App *app, SavedImage *image);
+void app_import(App *app, const SavedImage *image);

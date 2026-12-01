@@ -1,0 +1,870 @@
+#include "format.h"
+#include <string.h>
+
+#include "audio.h"
+#include "device.h"
+#include "ui.h"
+
+enum {
+    QUICK_PICKS = 6,
+    VOLUME_SHOW_MS = 1500,
+    TOAST_SHOW_MS = 2000,
+    RESTART_THRESHOLD_MS = 3000,
+    SCRUB_STEP_MS = 5000,
+    SCROLL_EASE = 3
+};
+
+static Ui shared_ui;
+
+View *app_view(App *app)
+{
+    return &app->views[app->depth - 1];
+}
+
+static const View *top_view(const App *app)
+{
+    return &app->views[app->depth - 1];
+}
+
+int app_current_track(const App *app)
+{
+    return queue_current(&app->player.queue);
+}
+
+bool app_has_player(const App *app)
+{
+    return app_current_track(app) >= 0;
+}
+
+bool app_is_liked(const App *app, int track)
+{
+    return track >= 0 && track < APP_MAX_TRACKS && (app->liked[track / 8] >> (track % 8) & 1u);
+}
+
+bool app_root_view(const View *view)
+{
+    return view->kind <= VIEW_LIBRARY || view->kind == VIEW_SETTINGS;
+}
+
+Rect app_viewport(const App *app)
+{
+    const View *view = top_view(app);
+    if (view->kind == VIEW_PLAYER) {
+        return (Rect){0, 0, SCREEN_W, SCREEN_H};
+    }
+    int bottom = SCREEN_H - (app_root_view(view) ? NAV_H : 0) - (app_has_player(app) ? MINI_H : 0);
+    return (Rect){0, HEADER_H, SCREEN_W, bottom - HEADER_H};
+}
+
+static void add_track(TrackList *list, int track)
+{
+    if (list->count < UI_MAX_LIST) {
+        list->tracks[list->count++] = (uint16_t)track;
+    }
+}
+
+static bool track_matches(const App *app, const View *view, int track)
+{
+    const Album album_value = library_album(library_track(track).album);
+    const Album *album = &album_value;
+    switch (view->kind) {
+    case VIEW_LIBRARY:
+        return true;
+    case VIEW_ALBUM:
+        return library_track(track).album == view->arg;
+    case VIEW_ARTIST:
+        return album->artist == view->arg;
+    case VIEW_TRACKS:
+        switch (view->arg & 0xF) {
+        case SOURCE_LIKED:
+            return app_is_liked(app, track);
+        case SOURCE_GENRE:
+            return album->genre == view->arg >> 4;
+        default:
+            return true;
+        }
+    default:
+        return false;
+    }
+}
+
+void app_view_tracks(const App *app, const View *view, TrackList *list)
+{
+    list->count = 0;
+    int total = library_track_count();
+    if (view->kind == VIEW_HOME) {
+        for (int index = 0; index < QUICK_PICKS && index < total; index++) {
+            add_track(list, (index * 7 + 3) % total);
+        }
+        return;
+    }
+    if (view->kind == VIEW_TRACKS && (view->arg & 0xF) == SOURCE_HISTORY) {
+        for (int index = 0; index < app->history_count; index++) {
+            add_track(list, app->history[index]);
+        }
+        return;
+    }
+    if (view->kind == VIEW_LIBRARY && app->library_chip != 2) {
+        return;
+    }
+    for (int track = 0; track < total; track++) {
+        if (track_matches(app, view, track)) {
+            add_track(list, track);
+        }
+    }
+}
+
+const char *app_view_title(const App *app, const View *view)
+{
+    (void)app;
+    switch (view->kind) {
+    case VIEW_HOME:
+        return "Home";
+    case VIEW_EXPLORE:
+        return "Explore";
+    case VIEW_LIBRARY:
+        return "Library";
+    case VIEW_ALBUM:
+        return library_album(view->arg).title;
+    case VIEW_ARTIST:
+        return library_artist(view->arg);
+    case VIEW_SETTINGS:
+        return "Settings";
+    case VIEW_TRACKS:
+        switch (view->arg & 0xF) {
+        case SOURCE_LIKED:
+            return "Liked songs";
+        case SOURCE_HISTORY:
+            return "History";
+        case SOURCE_GENRE:
+            return library_genre(view->arg >> 4);
+        default:
+            return "Songs";
+        }
+    default:
+        return "Now playing";
+    }
+}
+
+static void layout(App *app, Ui *ui, Canvas *canvas)
+{
+    ui->app = app;
+    ui->view = top_view(app);
+    ui->canvas = canvas;
+    ui->viewport = app_viewport(app);
+    ui->count = 0;
+    ui->content_height = 0;
+    if (ui->view->kind == VIEW_PLAYER) {
+        player_build(ui);
+    } else {
+        screen_build(ui);
+    }
+}
+
+static int clamp(int value, int low, int high)
+{
+    return value < low ? low : value > high ? high : value;
+}
+
+static void follow_shelf(View *view, const Item *item)
+{
+    int16_t *target = &view->shelf_target[item->shelf];
+    int left = item->rect.x - MARGIN;
+    int right = item->rect.x + item->rect.w + MARGIN - SCREEN_W;
+    if (left < *target) {
+        *target = (int16_t)left;
+    } else if (right > *target) {
+        *target = (int16_t)right;
+    }
+    *target = (int16_t)(*target < 0 ? 0 : *target);
+}
+
+static void follow_focus(App *app)
+{
+    Ui *ui = &shared_ui;
+    layout(app, ui, NULL);
+    View *view = app_view(app);
+    view->focus = (int16_t)clamp(view->focus, 0, ui->count > 0 ? ui->count - 1 : 0);
+    int max_scroll = ui->content_height - ui->viewport.h;
+    max_scroll = max_scroll > 0 ? max_scroll : 0;
+    if (ui->count == 0 || view->kind == VIEW_PLAYER) {
+        view->target_y = clamp(view->target_y, 0, max_scroll);
+        return;
+    }
+    const Item *item = &ui->items[view->focus];
+    int top = view->focus == 0 ? 0 : item->rect.y - FOCUS_MARGIN;
+    int bottom = item->rect.y + item->rect.h + FOCUS_MARGIN;
+    if (top < view->target_y) {
+        view->target_y = top;
+    } else if (bottom > view->target_y + ui->viewport.h) {
+        view->target_y = bottom - ui->viewport.h;
+    }
+    view->target_y = clamp(view->target_y, 0, max_scroll);
+    if (item->shelf >= 0) {
+        follow_shelf(view, item);
+    }
+}
+
+static void reset_view(View *view, ViewKind kind, int arg)
+{
+    memset(view, 0, sizeof *view);
+    view->kind = (uint8_t)kind;
+    view->arg = (int16_t)arg;
+}
+
+static void show_toast(App *app, const char *text)
+{
+    text_format(app->toast, sizeof app->toast, "%s", text);
+    app->toast_until = app->now + TOAST_SHOW_MS;
+}
+
+static void push_view(App *app, ViewKind kind, int arg)
+{
+    if (app->depth >= APP_VIEW_DEPTH) {
+        app->depth = APP_VIEW_DEPTH - 1;
+    }
+    reset_view(&app->views[app->depth++], kind, arg);
+    if (kind == VIEW_PLAYER) {
+        app_view(app)->focus = CONTROL_PLAY;
+    }
+    app->nav_focused = false;
+    follow_focus(app);
+}
+
+static void pop_view(App *app)
+{
+    if (app->depth > 1) {
+        app->depth--;
+    }
+    app->scrubbing = false;
+    app->adjusting = false;
+    follow_focus(app);
+}
+
+static void switch_tab(App *app, int tab)
+{
+    app->tab = tab;
+    app->depth = 1;
+    reset_view(&app->views[0], tab < 3 ? (ViewKind)(VIEW_HOME + tab) : VIEW_SETTINGS, 0);
+    app->nav_focused = false;
+    follow_focus(app);
+}
+
+static void remember(App *app, int track)
+{
+    int found = app->history_count;
+    for (int index = 0; index < app->history_count; index++) {
+        if (app->history[index] == track) {
+            found = index;
+            break;
+        }
+    }
+    if (found == app->history_count && app->history_count < APP_HISTORY) {
+        app->history_count++;
+    }
+    for (int index = found < APP_HISTORY ? found : APP_HISTORY - 1; index > 0; index--) {
+        app->history[index] = app->history[index - 1];
+    }
+    app->history[0] = (uint16_t)track;
+}
+
+static void show_toast(App *app, const char *text);
+
+enum {
+    SKIP_TRIES = 12
+};
+
+static bool start_track(App *app, bool skip_unplayable)
+{
+    Player *player = &app->player;
+    for (int attempt = 0; attempt < SKIP_TRIES; attempt++) {
+        int track = app_current_track(app);
+        player->position_ms = 0;
+        app->resume_pending = false;
+        app->save_wanted = true;
+        audio_set_volume(player->volume);
+        if (audio_play_track(track, 0)) {
+            remember(app, track);
+            return true;
+        }
+        if (!skip_unplayable || !queue_skip_next(&player->queue)) {
+            break;
+        }
+    }
+    player->playing = false;
+    show_toast(app, "This file can't be played yet");
+    return false;
+}
+
+static void play_list(App *app, const TrackList *list, int start, bool shuffle, const char *source)
+{
+    if (list->count == 0) {
+        return;
+    }
+    queue_set(&app->player.queue, list->tracks, list->count, start, shuffle);
+    text_format(app->player.source, sizeof app->player.source, "%s", source);
+    app->player.playing = true;
+    start_track(app, true);
+    follow_focus(app);
+}
+
+static const char *source_name(App *app, const View *view)
+{
+    if (view->kind == VIEW_HOME) {
+        return "Quick picks";
+    }
+    return app_view_title(app, view);
+}
+
+static void play_view(App *app, int start, bool shuffle)
+{
+    TrackList list;
+    View *view = app_view(app);
+    app_view_tracks(app, view, &list);
+    play_list(app, &list, start, shuffle, source_name(app, view));
+}
+
+static void shuffle_everything(App *app)
+{
+    TrackList list = {.count = 0};
+    int total = library_track_count();
+    int picks = total < UI_MAX_LIST ? total : UI_MAX_LIST;
+    int phase = picks > 0 ? (int)(app->now % (uint32_t)(total / picks)) : 0;
+    for (int pick = 0; pick < picks; pick++) {
+        add_track(&list, (int)((int64_t)pick * total / picks) + phase);
+    }
+    play_list(app, &list, -1, true, "All songs");
+}
+
+static void toggle_like(App *app, int track)
+{
+    if (track < 0 || track >= APP_MAX_TRACKS) {
+        return;
+    }
+    app->liked[track / 8] ^= (uint8_t)(1u << (track % 8));
+    app->save_wanted = true;
+    show_toast(app, app_is_liked(app, track) ? "Added to Liked songs" : "Removed from Liked songs");
+}
+
+static void do_action(App *app, Action action)
+{
+    switch (action) {
+    case ACTION_SHUFFLE_ALL:
+        shuffle_everything(app);
+        break;
+    case ACTION_OPEN_LIKED:
+        push_view(app, VIEW_TRACKS, SOURCE_LIKED);
+        break;
+    case ACTION_OPEN_HISTORY:
+        push_view(app, VIEW_TRACKS, SOURCE_HISTORY);
+        break;
+    case ACTION_LIBRARY_ALBUMS:
+    case ACTION_LIBRARY_ARTISTS:
+    case ACTION_LIBRARY_SONGS:
+        app->library_chip = action - ACTION_LIBRARY_ALBUMS;
+        follow_focus(app);
+        break;
+    case ACTION_PLAY_VIEW:
+        play_view(app, 0, false);
+        break;
+    case ACTION_SHUFFLE_VIEW:
+        play_view(app, -1, true);
+        break;
+    case ACTION_GO_ALBUMS:
+    case ACTION_GO_ARTISTS:
+        switch_tab(app, 2);
+        app->library_chip = action == ACTION_GO_ALBUMS ? 0 : 1;
+        app_view(app)->focus = (int16_t)app->library_chip;
+        follow_focus(app);
+        break;
+    }
+}
+
+static void skip_previous(Player *player, App *app)
+{
+    if (player->position_ms > RESTART_THRESHOLD_MS || !queue_skip_previous(&player->queue)) {
+        player->position_ms = 0;
+        audio_seek_ms(0);
+        return;
+    }
+    player->playing = true;
+    start_track(app, false);
+}
+
+static void skip_next(App *app)
+{
+    if (queue_skip_next(&app->player.queue)) {
+        app->player.playing = true;
+        start_track(app, true);
+    } else {
+        app->player.playing = false;
+        app->player.position_ms = 0;
+    }
+}
+
+static void resume_saved_track(App *app)
+{
+    uint32_t position = app->player.position_ms;
+    if (start_track(app, false)) {
+        audio_seek_ms(position);
+        app->player.position_ms = position;
+    }
+}
+
+static const char *repeat_label(RepeatMode mode)
+{
+    return mode == REPEAT_ALL ? "Repeat all" : mode == REPEAT_ONE ? "Repeat one" : "Repeat off";
+}
+
+static void do_control(App *app, Control control)
+{
+    Player *player = &app->player;
+    switch (control) {
+    case CONTROL_LIKE:
+        toggle_like(app, app_current_track(app));
+        break;
+    case CONTROL_PROGRESS:
+        app->scrubbing = !app->scrubbing;
+        break;
+    case CONTROL_SHUFFLE:
+        queue_set_shuffle(&player->queue, !player->queue.shuffle);
+        app->save_wanted = true;
+        show_toast(app, player->queue.shuffle ? "Shuffle on" : "Shuffle off");
+        break;
+    case CONTROL_PREVIOUS:
+        skip_previous(player, app);
+        break;
+    case CONTROL_PLAY:
+        player->playing = !player->playing;
+        app->save_wanted = true;
+        if (player->playing && app->resume_pending) {
+            resume_saved_track(app);
+        } else {
+            audio_set_paused(!player->playing);
+        }
+        break;
+    case CONTROL_NEXT:
+        skip_next(app);
+        break;
+    case CONTROL_REPEAT:
+        queue_cycle_repeat(&player->queue);
+        app->save_wanted = true;
+        show_toast(app, repeat_label(player->queue.repeat));
+        break;
+    default:
+        break;
+    }
+}
+
+static bool focused_item(App *app, Item *item)
+{
+    Ui *ui = &shared_ui;
+    layout(app, ui, NULL);
+    int focus = app_view(app)->focus;
+    if (focus < 0 || focus >= ui->count) {
+        return false;
+    }
+    *item = ui->items[focus];
+    return true;
+}
+
+static void activate(App *app, const Item *item)
+{
+    switch (item->kind) {
+    case ITEM_ACTION:
+        do_action(app, (Action)item->value);
+        break;
+    case ITEM_ALBUM:
+        push_view(app, VIEW_ALBUM, item->value);
+        break;
+    case ITEM_ARTIST:
+        push_view(app, VIEW_ARTIST, item->value);
+        break;
+    case ITEM_GENRE:
+        push_view(app, VIEW_TRACKS, SOURCE_GENRE | item->value << 4);
+        break;
+    case ITEM_TRACK:
+        play_view(app, item->value, false);
+        break;
+    case ITEM_CONTROL:
+        do_control(app, (Control)item->value);
+        break;
+    case ITEM_SETTING:
+        if (item->value == SETTING_USB) {
+            app->usb_requested = true;
+        } else if (item->value == SETTING_EQ) {
+            app->eq_preset = (uint8_t)((app->eq_preset + 1) % EQ_PRESET_COUNT);
+            audio_set_eq(app->eq_preset);
+            app->save_wanted = true;
+        } else {
+            app->adjusting = !app->adjusting;
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+static void select_nav(App *app)
+{
+    if (app->nav_focus == 0) {
+        if (app_has_player(app)) {
+            push_view(app, VIEW_PLAYER, 0);
+        }
+        return;
+    }
+    switch_tab(app, app->nav_focus - 1);
+}
+
+static void on_select(App *app)
+{
+    if (app->scrubbing) {
+        app->scrubbing = false;
+        return;
+    }
+    if (app->nav_focused) {
+        select_nav(app);
+        return;
+    }
+    Item item;
+    if (focused_item(app, &item)) {
+        activate(app, &item);
+    }
+}
+
+static void on_back(App *app)
+{
+    if (app->scrubbing) {
+        app->scrubbing = false;
+    } else if (app->adjusting) {
+        app->adjusting = false;
+    } else if (app->depth > 1) {
+        pop_view(app);
+    } else if (!app->nav_focused) {
+        app->nav_focused = true;
+        app->nav_focus = app->tab + 1;
+    } else {
+        app->nav_focused = false;
+    }
+}
+
+static void on_hold(App *app)
+{
+    if (app_view(app)->kind == VIEW_PLAYER) {
+        pop_view(app);
+    } else if (app_has_player(app)) {
+        push_view(app, VIEW_PLAYER, 0);
+    }
+}
+
+static void seek(App *app, int steps)
+{
+    int64_t duration = (int64_t)library_track(app_current_track(app)).seconds * 1000;
+    int64_t position = (int64_t)app->player.position_ms + (int64_t)steps * SCRUB_STEP_MS;
+    position = position < 0 ? 0 : position >= duration ? duration - 1 : position;
+    app->player.position_ms = (uint32_t)position;
+    audio_seek_ms((uint32_t)position);
+}
+
+static void on_wheel(App *app, int steps)
+{
+    if (app->scrubbing) {
+        seek(app, steps);
+        return;
+    }
+    if (app->adjusting) {
+        app->brightness = (uint8_t)clamp(app->brightness + steps, BRIGHTNESS_MIN, BRIGHTNESS_MAX);
+        device_set_brightness(app->brightness);
+        app->save_wanted = true;
+        return;
+    }
+    if (app->nav_focused) {
+        app->nav_focus = clamp(app->nav_focus + steps, app_has_player(app) ? 0 : 1, 4);
+        return;
+    }
+    View *view = app_view(app);
+    view->focus = (int16_t)(view->focus + steps);
+    follow_focus(app);
+}
+
+void app_key(App *app, AppKey key, int amount)
+{
+    switch (key) {
+    case APP_KEY_WHEEL:
+        on_wheel(app, amount);
+        break;
+    case APP_KEY_SELECT:
+        on_select(app);
+        break;
+    case APP_KEY_BACK:
+        on_back(app);
+        break;
+    case APP_KEY_HOLD:
+        on_hold(app);
+        break;
+    case APP_KEY_VOLUME:
+        app->player.volume = (uint8_t)clamp(app->player.volume + amount, 0, APP_VOLUME_MAX);
+        audio_set_volume(app->player.volume);
+        app->save_wanted = true;
+        app->volume_until = app->now + VOLUME_SHOW_MS;
+        break;
+    }
+    app->dirty = true;
+}
+
+void app_init(App *app, uint32_t now_ms)
+{
+    memset(app, 0, sizeof *app);
+    app->depth = 1;
+    reset_view(&app->views[0], VIEW_HOME, 0);
+    queue_init(&app->player.queue, 0x2545F491u ^ now_ms);
+    app->player.volume = 12;
+    app->brightness = BRIGHTNESS_MAX;
+    app->now = now_ms;
+    app->shown_second = UINT32_MAX;
+    app->dirty = true;
+}
+
+bool app_take_usb_request(App *app)
+{
+    bool wanted = app->usb_requested;
+    app->usb_requested = false;
+    return wanted;
+}
+
+void app_notify(App *app, const char *text)
+{
+    show_toast(app, text);
+}
+
+bool app_take_save_request(App *app)
+{
+    bool wanted = app->save_wanted;
+    app->save_wanted = false;
+    return wanted;
+}
+
+void app_export(const App *app, SavedImage *image)
+{
+    memset(image, 0, sizeof *image);
+    image->volume = app->player.volume;
+    image->repeat = (uint8_t)app->player.queue.repeat;
+    image->shuffle = app->player.queue.shuffle ? 1 : 0;
+    image->brightness = app->brightness;
+    image->eq_preset = app->eq_preset;
+    if (app_has_player(app)) {
+        image->resume_id = library_track_id(app_current_track(app));
+        image->resume_ms = app->player.position_ms;
+    }
+    int tracks = library_track_count();
+    for (int track = 0; track < tracks && image->like_count < SAVE_MAX_LIKES; track++) {
+        if (app_is_liked(app, track)) {
+            image->likes[image->like_count++] = library_track_id(track);
+        }
+    }
+}
+
+static bool saved_like(const SavedImage *image, uint32_t id)
+{
+    for (uint32_t index = 0; index < image->like_count; index++) {
+        if (image->likes[index] == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void restore_resume_point(App *app, const SavedImage *image, int track)
+{
+    Album album = library_album(library_track(track).album);
+    static uint16_t tracks[QUEUE_MAX];
+    int count = album.track_count < QUEUE_MAX ? album.track_count : QUEUE_MAX;
+    int start = track - album.first_track;
+    if (start < 0 || start >= count) {
+        tracks[0] = (uint16_t)track;
+        count = 1;
+        start = 0;
+    } else {
+        for (int index = 0; index < count; index++) {
+            tracks[index] = (uint16_t)(album.first_track + index);
+        }
+    }
+    queue_set(&app->player.queue, tracks, count, start, image->shuffle != 0);
+    text_format(app->player.source, sizeof app->player.source, "%s", album.title);
+    app->player.playing = false;
+    app->player.position_ms = image->resume_ms;
+    app->resume_pending = true;
+}
+
+void app_import(App *app, const SavedImage *image)
+{
+    app->player.volume = (uint8_t)clamp(image->volume, 0, APP_VOLUME_MAX);
+    app->player.queue.repeat = image->repeat <= REPEAT_ONE ? (RepeatMode)image->repeat : REPEAT_OFF;
+    app->player.queue.shuffle = image->shuffle != 0;
+    if (image->brightness >= BRIGHTNESS_MIN && image->brightness <= BRIGHTNESS_MAX) {
+        app->brightness = image->brightness;
+    }
+    device_set_brightness(app->brightness);
+    app->eq_preset = image->eq_preset < EQ_PRESET_COUNT ? image->eq_preset : 0;
+    audio_set_eq(app->eq_preset);
+    int tracks = library_track_count();
+    int resume_track = -1;
+    for (int track = 0; track < tracks && track < APP_MAX_TRACKS; track++) {
+        uint32_t id = library_track_id(track);
+        if (image->like_count <= SAVE_MAX_LIKES && saved_like(image, id)) {
+            app->liked[track / 8] |= (uint8_t)(1u << (track % 8));
+        }
+        if (image->resume_id != 0 && id == image->resume_id && resume_track < 0) {
+            resume_track = track;
+        }
+    }
+    if (resume_track >= 0) {
+        restore_resume_point(app, image, resume_track);
+    }
+    app->save_wanted = false;
+    app->dirty = true;
+}
+
+static void advance_playback(App *app, uint32_t elapsed)
+{
+    Player *player = &app->player;
+    if (!player->playing || !app_has_player(app)) {
+        return;
+    }
+    (void)elapsed;
+    player->position_ms = audio_position_ms();
+    uint32_t duration = (uint32_t)library_track(app_current_track(app)).seconds * 1000;
+    if (!audio_track_ended() && player->position_ms < duration) {
+        return;
+    }
+    player->playing = false;
+    if (queue_advance(&player->queue)) {
+        player->playing = start_track(app, true);
+    }
+    if (!player->playing) {
+        player->position_ms = 0;
+    }
+    follow_focus(app);
+    app->dirty = true;
+}
+
+static bool ease(int *value, int target)
+{
+    int distance = target - *value;
+    if (distance == 0) {
+        return false;
+    }
+    int step = distance / SCROLL_EASE;
+    *value += step != 0 ? step : distance;
+    return true;
+}
+
+static bool animate(View *view)
+{
+    bool moving = ease(&view->scroll_y, view->target_y);
+    for (int shelf = 0; shelf < APP_SHELVES; shelf++) {
+        int x = view->shelf_x[shelf];
+        moving |= ease(&x, view->shelf_target[shelf]);
+        view->shelf_x[shelf] = (int16_t)x;
+    }
+    return moving;
+}
+
+static void expire(App *app, uint32_t *until)
+{
+    if (*until != 0 && (int32_t)(app->now - *until) >= 0) {
+        *until = 0;
+        app->dirty = true;
+    }
+}
+
+void app_tick(App *app, uint32_t now_ms)
+{
+    uint32_t elapsed = now_ms - app->now;
+    app->now = now_ms;
+    audio_tick(elapsed);
+    advance_playback(app, elapsed);
+    uint32_t second = app->player.position_ms / 1000;
+    if (app_has_player(app) && second != app->shown_second) {
+        app->shown_second = second;
+        app->dirty = true;
+    }
+    if (animate(app_view(app))) {
+        app->dirty = true;
+    }
+    expire(app, &app->volume_until);
+    expire(app, &app->toast_until);
+}
+
+bool app_wants_frame(const App *app)
+{
+    return app->dirty;
+}
+
+void app_frame_done(App *app)
+{
+    app->dirty = false;
+}
+
+static bool hero_color(const App *app, const View *view, uint16_t *color)
+{
+    (void)app;
+    switch (view->kind) {
+    case VIEW_ALBUM:
+        *color = library_album(view->arg).cover_top;
+        return true;
+    case VIEW_ARTIST:
+        for (int album = 0; album < library_album_count(); album++) {
+            if (library_album(album).artist == view->arg) {
+                *color = library_album(album).cover_top;
+                return true;
+            }
+        }
+        return false;
+    case VIEW_TRACKS:
+        if ((view->arg & 0xF) == SOURCE_GENRE) {
+            *color = library_genre_color(view->arg >> 4);
+            return true;
+        }
+        *color = RGB565(0x6A, 0x3D, 0xD4);
+        return (view->arg & 0xF) == SOURCE_LIKED;
+    default:
+        return false;
+    }
+}
+
+static void draw_player(App *app, Canvas *canvas)
+{
+    const Album album_value = library_album(library_track(app_current_track(app)).album);
+    const Album *album = &album_value;
+    gfx_gradient(canvas, (Rect){0, 0, SCREEN_W, SCREEN_H},
+                 gfx_blend(album->cover_top, COLOR_BG, 120), COLOR_BG);
+    layout(app, &shared_ui, canvas);
+}
+
+void app_draw(App *app, Canvas *canvas)
+{
+    gfx_fill(canvas, (Rect){0, 0, SCREEN_W, SCREEN_H}, COLOR_BG);
+    View *view = app_view(app);
+    if (view->kind == VIEW_PLAYER && app_has_player(app)) {
+        draw_player(app, canvas);
+        chrome_overlays(app, canvas);
+        return;
+    }
+    uint16_t hero;
+    if (hero_color(app, view, &hero)) {
+        gfx_gradient(canvas, (Rect){0, -view->scroll_y, SCREEN_W, 300},
+                     gfx_blend(hero, COLOR_BG, 110), COLOR_BG);
+    }
+    chrome_header(app, canvas);
+    gfx_set_clip(canvas, app_viewport(app));
+    layout(app, &shared_ui, canvas);
+    gfx_reset_clip(canvas);
+    if (app_has_player(app)) {
+        chrome_mini_player(app, canvas);
+    }
+    if (app_root_view(view)) {
+        chrome_nav(app, canvas);
+    }
+    chrome_overlays(app, canvas);
+}

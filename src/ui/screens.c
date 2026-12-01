@@ -1,0 +1,461 @@
+#include "device.h"
+#include "format.h"
+
+#include "ui.h"
+
+enum {
+    CHIP_Y = 8,
+    CHIP_GAP = 8,
+    HOME_CARD = 100,
+    HOME_CARD_STRIDE = 112,
+    ARTIST_STRIDE = 100,
+    GRID_CARD = 104,
+    GRID_GAP = 8,
+    TRACK_ROW = 54,
+    NUMBERED_ROW = 48,
+    PILL_H = 36,
+    PILL_W = 104,
+    SECTION_GAP = 32,
+    QUICK_PICKS = 6,
+    SETTING_ROW = 56,
+    INFO_ROW = 30,
+    EQ_ROW = 40,
+    USB_ROW = 50
+};
+
+static int chip_row(Ui *ui, const char *const *labels, const int *actions, int count, int selected)
+{
+    int x = MARGIN;
+    for (int index = 0; index < count; index++) {
+        x += ui_chip(ui, x, CHIP_Y, labels[index], index == selected, actions[index]) + CHIP_GAP;
+    }
+    return CHIP_Y + 30;
+}
+
+static void listen_again_order(const App *app, int *albums, int *count)
+{
+    *count = 0;
+    bool used[1024] = {false};
+    for (int index = 0; index < app->history_count && *count < 8; index++) {
+        int album = library_track(app->history[index]).album;
+        if (!used[album]) {
+            used[album] = true;
+            albums[(*count)++] = album;
+        }
+    }
+    for (int album = 0; album < library_album_count() && *count < 8; album++) {
+        if (!used[album]) {
+            used[album] = true;
+            albums[(*count)++] = album;
+        }
+    }
+}
+
+static void track_rows(Ui *ui, int y, const TrackList *list, bool numbered)
+{
+    int height = numbered ? NUMBERED_ROW : TRACK_ROW;
+    for (int index = 0; index < list->count; index++) {
+        ui_track_row(ui, y + index * height, index, list->tracks[index], numbered);
+    }
+}
+
+static void bottom_padding(Ui *ui, int y)
+{
+    Rect screen;
+    ui_deco(ui, (Rect){0, y, SCREEN_W, MARGIN}, -1, &screen);
+}
+
+static bool build_no_music(Ui *ui)
+{
+    if (library_track_count() > 0) {
+        return false;
+    }
+    ui_empty(ui, 60, "No music found", "Copy music to the SD card");
+    return true;
+}
+
+static void build_home(Ui *ui)
+{
+    if (build_no_music(ui)) {
+        return;
+    }
+    static const char *const labels[] = {"Shuffle all", "Liked songs", "History", "Albums",
+                                         "Artists"};
+    static const int actions[] = {ACTION_SHUFFLE_ALL, ACTION_OPEN_LIKED, ACTION_OPEN_HISTORY,
+                                  ACTION_GO_ALBUMS, ACTION_GO_ARTISTS};
+    int y = chip_row(ui, labels, actions, 5, -1) + 14;
+    ui_section(ui, y, "Listen again");
+    y += SECTION_GAP;
+    int albums[8];
+    int count;
+    listen_again_order(ui->app, albums, &count);
+    for (int index = 0; index < count; index++) {
+        ui_album_card(ui, MARGIN + index * HOME_CARD_STRIDE, y, HOME_CARD, albums[index], 1);
+    }
+    y += HOME_CARD + 6 + FONT_LABEL.line_height + FONT_SMALL.line_height + 18;
+    ui_section(ui, y, "Quick picks");
+    y += SECTION_GAP;
+    TrackList list;
+    app_view_tracks(ui->app, ui->view, &list);
+    track_rows(ui, y, &list, false);
+    y += list.count * TRACK_ROW + 18;
+    ui_section(ui, y, "Your artists");
+    y += SECTION_GAP;
+    for (int artist = 0; artist < library_artist_count() && artist < 12; artist++) {
+        ui_artist_card(ui, MARGIN + artist * ARTIST_STRIDE, y, artist, 2);
+    }
+    bottom_padding(ui, y + 84 + 6 + FONT_LABEL.line_height);
+}
+
+static void explore_button(Ui *ui, Rect rect, const Icon *icon, const char *label, int action)
+{
+    Rect screen;
+    bool focused;
+    if (!ui_item(ui, rect, -1, ITEM_ACTION, action, &screen, &focused)) {
+        return;
+    }
+    gfx_round_rect(ui->canvas, screen, 8, focused ? COLOR_SURFACE_HIGH : COLOR_SURFACE);
+    if (focused) {
+        gfx_round_frame(ui->canvas, (Rect){screen.x - 3, screen.y - 3, rect.w + 6, rect.h + 6}, 11,
+                        3, COLOR_TEXT);
+    }
+    gfx_icon(ui->canvas, icon, screen.x + 10, screen.y + 10, COLOR_TEXT);
+    gfx_text(ui->canvas, &FONT_LABEL, screen.x + 10, screen.y + rect.h - FONT_LABEL.line_height - 8,
+             label, COLOR_TEXT, rect.w - 14);
+}
+
+static void build_explore(Ui *ui)
+{
+    if (build_no_music(ui)) {
+        return;
+    }
+    enum { BUTTON_W = 68, BUTTON_H = 64, TILE_W = 104, TILE_H = 44, TILE_STRIDE = 52 };
+    explore_button(ui, (Rect){MARGIN, 8, BUTTON_W, BUTTON_H}, &ICON_SHUFFLE_24, "Shuffle",
+                   ACTION_SHUFFLE_ALL);
+    explore_button(ui, (Rect){MARGIN + 74, 8, BUTTON_W, BUTTON_H}, &ICON_FAVORITE_24, "Liked",
+                   ACTION_OPEN_LIKED);
+    explore_button(ui, (Rect){MARGIN + 148, 8, BUTTON_W, BUTTON_H}, &ICON_HISTORY_24, "History",
+                   ACTION_OPEN_HISTORY);
+    int y = 8 + BUTTON_H + 20;
+    ui_section(ui, y, "Moods & genres");
+    y += SECTION_GAP;
+    for (int genre = 0; genre < library_genre_count(); genre++) {
+        Rect rect = {MARGIN + (genre % 2) * (TILE_W + GRID_GAP), y + (genre / 2) * TILE_STRIDE,
+                     TILE_W, TILE_H};
+        ui_tile(ui, rect, library_genre(genre), library_genre_color(genre), ITEM_GENRE, genre);
+    }
+    bottom_padding(ui, y + (library_genre_count() + 1) / 2 * TILE_STRIDE);
+}
+
+static int albums_by(int artist)
+{
+    int count = 0;
+    for (int album = 0; album < library_album_count(); album++) {
+        count += library_album(album).artist == artist;
+    }
+    return count;
+}
+
+static void artist_row(Ui *ui, int y, int artist)
+{
+    enum { ROW = 64, RADIUS = 26 };
+    Rect screen;
+    bool focused;
+    if (!ui_item(ui, (Rect){4, y, SCREEN_W - 8, ROW}, -1, ITEM_ARTIST, artist, &screen, &focused)) {
+        return;
+    }
+    if (focused) {
+        gfx_round_rect(ui->canvas, screen, 8, COLOR_ROW_FOCUS);
+    }
+    ui_avatar(ui->canvas, screen.x + 8 + RADIUS, screen.y + ROW / 2, RADIUS, artist);
+    char detail[24];
+    int albums = albums_by(artist);
+    text_format(detail, sizeof detail, albums == 1 ? "%d album" : "%d albums", albums);
+    int text_y = screen.y + (ROW - FONT_TITLE.line_height - FONT_SMALL.line_height) / 2;
+    gfx_text(ui->canvas, &FONT_TITLE, screen.x + 72, text_y, library_artist(artist), COLOR_TEXT,
+             SCREEN_W - 96);
+    gfx_text(ui->canvas, &FONT_SMALL, screen.x + 72, text_y + FONT_TITLE.line_height, detail,
+             COLOR_TEXT_2, SCREEN_W - 96);
+}
+
+static void build_library(Ui *ui)
+{
+    if (build_no_music(ui)) {
+        return;
+    }
+    static const char *const labels[] = {"Albums", "Artists", "Songs"};
+    static const int actions[] = {ACTION_LIBRARY_ALBUMS, ACTION_LIBRARY_ARTISTS,
+                                  ACTION_LIBRARY_SONGS};
+    int y = chip_row(ui, labels, actions, 3, ui->app->library_chip) + 14;
+    if (ui->app->library_chip == 0) {
+        int stride = GRID_CARD + 6 + FONT_LABEL.line_height + FONT_SMALL.line_height + 14;
+        for (int album = 0; album < library_album_count(); album++) {
+            ui_album_card(ui, MARGIN + (album % 2) * (GRID_CARD + GRID_GAP),
+                          y + (album / 2) * stride, GRID_CARD, album, -1);
+        }
+        bottom_padding(ui, y + (library_album_count() + 1) / 2 * stride);
+    } else if (ui->app->library_chip == 1) {
+        for (int artist = 0; artist < library_artist_count(); artist++) {
+            artist_row(ui, y + artist * 64, artist);
+        }
+        bottom_padding(ui, y + library_artist_count() * 64);
+    } else {
+        TrackList list;
+        app_view_tracks(ui->app, ui->view, &list);
+        track_rows(ui, y, &list, false);
+        bottom_padding(ui, y + list.count * TRACK_ROW);
+    }
+}
+
+static int play_buttons(Ui *ui, int y)
+{
+    ui_pill(ui, (Rect){MARGIN, y, PILL_W, PILL_H}, "Play", &ICON_PLAY_ARROW_16, true,
+            ACTION_PLAY_VIEW);
+    ui_pill(ui, (Rect){MARGIN + PILL_W + GRID_GAP, y, PILL_W, PILL_H}, "Shuffle",
+            &ICON_SHUFFLE_16, false, ACTION_SHUFFLE_VIEW);
+    return y + PILL_H + 12;
+}
+
+static uint32_t total_minutes(const TrackList *list)
+{
+    uint32_t seconds = 0;
+    for (int index = 0; index < list->count; index++) {
+        seconds += library_track(list->tracks[index]).seconds;
+    }
+    return (seconds + 30) / 60;
+}
+
+static void centered_line(Ui *ui, int y, const Font *font, const char *text, uint16_t color)
+{
+    Rect screen;
+    if (ui_deco(ui, (Rect){MARGIN, y, SCREEN_W - 2 * MARGIN, font->line_height}, -1, &screen)) {
+        gfx_text_centered(ui->canvas, font, SCREEN_W / 2, screen.y, text, color, screen.w);
+    }
+}
+
+static void build_album(Ui *ui)
+{
+    enum { ART = 120 };
+    int album = ui->view->arg;
+    const Album info_value = library_album(album);
+    const Album *info = &info_value;
+    Rect screen;
+    if (ui_deco(ui, (Rect){(SCREEN_W - ART) / 2, 4, ART, ART}, -1, &screen)) {
+        ui_cover(ui->canvas, screen, 8, album);
+    }
+    int y = 4 + ART + 10;
+    centered_line(ui, y, &FONT_HEADING, info->title, COLOR_TEXT);
+    y += FONT_HEADING.line_height + 2;
+    char line[80];
+    text_format(line, sizeof line, "Album \xE2\x80\xA2 %s \xE2\x80\xA2 %u", library_artist(info->artist),
+             (unsigned)info->year);
+    centered_line(ui, y, &FONT_SMALL, line, COLOR_TEXT_2);
+    y += FONT_SMALL.line_height;
+    TrackList list;
+    app_view_tracks(ui->app, ui->view, &list);
+    text_format(line, sizeof line, "%d songs \xE2\x80\xA2 %u minutes", list.count,
+             (unsigned)total_minutes(&list));
+    centered_line(ui, y, &FONT_SMALL, line, COLOR_TEXT_2);
+    y = play_buttons(ui, y + FONT_SMALL.line_height + 12);
+    track_rows(ui, y, &list, true);
+    bottom_padding(ui, y + list.count * NUMBERED_ROW);
+}
+
+static void build_artist(Ui *ui)
+{
+    enum { RADIUS = 54 };
+    int artist = ui->view->arg;
+    Rect screen;
+    if (ui_deco(ui, (Rect){SCREEN_W / 2 - RADIUS, 4, RADIUS * 2, RADIUS * 2}, -1, &screen)) {
+        ui_avatar(ui->canvas, SCREEN_W / 2, screen.y + RADIUS, RADIUS, artist);
+    }
+    int y = 4 + RADIUS * 2 + 10;
+    centered_line(ui, y, &FONT_DISPLAY, library_artist(artist), COLOR_TEXT);
+    y += FONT_DISPLAY.line_height;
+    TrackList list;
+    app_view_tracks(ui->app, ui->view, &list);
+    char line[48];
+    text_format(line, sizeof line, "%d albums \xE2\x80\xA2 %d songs", albums_by(artist), list.count);
+    centered_line(ui, y, &FONT_SMALL, line, COLOR_TEXT_2);
+    y = play_buttons(ui, y + FONT_SMALL.line_height + 12) + 6;
+    ui_section(ui, y, "Albums");
+    y += SECTION_GAP;
+    int shown = 0;
+    for (int album = 0; album < library_album_count(); album++) {
+        if (library_album(album).artist == artist) {
+            ui_album_card(ui, MARGIN + shown++ * HOME_CARD_STRIDE, y, HOME_CARD, album, 1);
+        }
+    }
+    y += HOME_CARD + 6 + FONT_LABEL.line_height + FONT_SMALL.line_height + 18;
+    ui_section(ui, y, "Songs");
+    y += SECTION_GAP;
+    track_rows(ui, y, &list, false);
+    bottom_padding(ui, y + list.count * TRACK_ROW);
+}
+
+static void build_tracks(Ui *ui)
+{
+    Rect screen;
+    const char *title = app_view_title(ui->app, ui->view);
+    if (ui_deco(ui, (Rect){MARGIN, 4, SCREEN_W - 2 * MARGIN, FONT_DISPLAY.line_height}, -1,
+                &screen)) {
+        gfx_text(ui->canvas, &FONT_DISPLAY, screen.x, screen.y, title, COLOR_TEXT, screen.w);
+    }
+    TrackList list;
+    app_view_tracks(ui->app, ui->view, &list);
+    char line[32];
+    text_format(line, sizeof line, list.count == 1 ? "%d song" : "%d songs", list.count);
+    int y = 4 + FONT_DISPLAY.line_height;
+    if (ui_deco(ui, (Rect){MARGIN, y, SCREEN_W - 2 * MARGIN, FONT_SMALL.line_height}, -1,
+                &screen)) {
+        gfx_text(ui->canvas, &FONT_SMALL, screen.x, screen.y, line, COLOR_TEXT_2, 0);
+    }
+    y += FONT_SMALL.line_height + 12;
+    if (list.count == 0) {
+        bool liked = (ui->view->arg & 0xF) == SOURCE_LIKED;
+        ui_empty(ui, y + 10, liked ? "No liked songs yet" : "Nothing played yet",
+                 liked ? "Tap the heart in Now Playing" : "Songs you play show up here");
+        return;
+    }
+    y = play_buttons(ui, y);
+    track_rows(ui, y, &list, false);
+    bottom_padding(ui, y + list.count * TRACK_ROW);
+}
+
+static void brightness_row(Ui *ui, int y)
+{
+    Rect screen;
+    bool focused;
+    Rect rect = {MARGIN, y, SCREEN_W - 2 * MARGIN, SETTING_ROW};
+    if (!ui_item(ui, rect, -1, ITEM_SETTING, SETTING_BRIGHTNESS, &screen, &focused)) {
+        return;
+    }
+    bool adjusting = focused && ui->app->adjusting;
+    if (focused) {
+        gfx_round_rect(ui->canvas, screen, 10, COLOR_ROW_FOCUS);
+    }
+    gfx_text(ui->canvas, &FONT_TITLE, screen.x + 10, screen.y + 8, "Brightness", COLOR_TEXT, 0);
+    char value[8];
+    text_format(value, sizeof value, "%u", (unsigned)ui->app->brightness);
+    gfx_text_right(ui->canvas, &FONT_TITLE, screen.x + screen.w - 10, screen.y + 8, value,
+                   adjusting ? COLOR_ACCENT : COLOR_TEXT_2);
+    int bar_x = screen.x + 10;
+    int bar_w = screen.w - 20;
+    int bar_y = screen.y + SETTING_ROW - 16;
+    gfx_round_rect(ui->canvas, (Rect){bar_x, bar_y, bar_w, 4}, 2, COLOR_TRACK);
+    int filled = bar_w * ui->app->brightness / BRIGHTNESS_MAX;
+    gfx_round_rect(ui->canvas, (Rect){bar_x, bar_y, filled, 4}, 2,
+                   adjusting ? COLOR_ACCENT : COLOR_TEXT);
+    if (adjusting) {
+        gfx_circle(ui->canvas, bar_x + filled, bar_y + 2, 6, COLOR_TEXT);
+    }
+}
+
+static void eq_row(Ui *ui, int y)
+{
+    static const char *const NAMES[EQ_PRESET_COUNT] = {"Off", "Bass boost", "Treble boost",
+                                                       "Vocal", "V-shape"};
+    Rect screen;
+    bool focused;
+    Rect rect = {MARGIN, y, SCREEN_W - 2 * MARGIN, EQ_ROW};
+    if (!ui_item(ui, rect, -1, ITEM_SETTING, SETTING_EQ, &screen, &focused)) {
+        return;
+    }
+    if (focused) {
+        gfx_round_rect(ui->canvas, screen, 10, COLOR_ROW_FOCUS);
+    }
+    gfx_text(ui->canvas, &FONT_TITLE, screen.x + 10, screen.y + 10, "Equalizer", COLOR_TEXT, 0);
+    gfx_text_right(ui->canvas, &FONT_BODY, screen.x + screen.w - 10, screen.y + 12,
+                   NAMES[ui->app->eq_preset % EQ_PRESET_COUNT],
+                   ui->app->eq_preset != 0 ? COLOR_ACCENT : COLOR_TEXT_2);
+}
+
+static void usb_row(Ui *ui, int y)
+{
+    Rect screen;
+    bool focused;
+    Rect rect = {MARGIN, y, SCREEN_W - 2 * MARGIN, USB_ROW};
+    if (!ui_item(ui, rect, -1, ITEM_SETTING, SETTING_USB, &screen, &focused)) {
+        return;
+    }
+    if (focused) {
+        gfx_round_rect(ui->canvas, screen, 10, COLOR_ROW_FOCUS);
+    }
+    gfx_text(ui->canvas, &FONT_TITLE, screen.x + 10, screen.y + 8, "USB file transfer", COLOR_TEXT,
+             0);
+    gfx_text(ui->canvas, &FONT_SMALL, screen.x + 10, screen.y + 30,
+             "Plug into a computer, then tap", COLOR_TEXT_2, screen.w - 20);
+}
+
+static void info_row(Ui *ui, int y, const char *label, const char *value)
+{
+    Rect screen;
+    if (!ui_deco(ui, (Rect){MARGIN, y, SCREEN_W - 2 * MARGIN, INFO_ROW}, -1, &screen)) {
+        return;
+    }
+    gfx_text(ui->canvas, &FONT_BODY, screen.x + 10, screen.y + 6, label, COLOR_TEXT_2, 0);
+    gfx_text_right(ui->canvas, &FONT_BODY, screen.x + screen.w - 10, screen.y + 6, value,
+                   COLOR_TEXT);
+}
+
+static void build_settings(Ui *ui)
+{
+    int y = 8;
+    brightness_row(ui, y);
+    y += SETTING_ROW + 6;
+    eq_row(ui, y);
+    y += EQ_ROW + 6;
+    usb_row(ui, y);
+    y += USB_ROW + 8;
+    ui_section(ui, y, "Battery");
+    y += SECTION_GAP;
+    BatteryState battery = device_battery();
+    char text[32];
+    if (battery.known) {
+        text_format(text, sizeof text, "%u%%", (unsigned)battery.percent);
+    } else {
+        text_format(text, sizeof text, "Measuring");
+    }
+    info_row(ui, y, "Level", text);
+    y += INFO_ROW;
+    text_format(text, sizeof text, "%u.%02u V", (unsigned)(battery.millivolts / 1000),
+                (unsigned)(battery.millivolts % 1000 / 10));
+    info_row(ui, y, "Voltage", text);
+    y += INFO_ROW;
+    info_row(ui, y, "Power",
+             battery.charging ? "Charging" : battery.usb_power ? "USB, not charging" : "Battery");
+    y += INFO_ROW + 8;
+    ui_section(ui, y, "About");
+    y += SECTION_GAP;
+    info_row(ui, y, "Firmware", "neofw");
+    bottom_padding(ui, y + INFO_ROW);
+}
+
+void screen_build(Ui *ui)
+{
+    switch (ui->view->kind) {
+    case VIEW_HOME:
+        build_home(ui);
+        break;
+    case VIEW_EXPLORE:
+        build_explore(ui);
+        break;
+    case VIEW_LIBRARY:
+        build_library(ui);
+        break;
+    case VIEW_ALBUM:
+        build_album(ui);
+        break;
+    case VIEW_ARTIST:
+        build_artist(ui);
+        break;
+    case VIEW_TRACKS:
+        build_tracks(ui);
+        break;
+    case VIEW_SETTINGS:
+        build_settings(ui);
+        break;
+    default:
+        break;
+    }
+}

@@ -1,0 +1,398 @@
+#include "audio.h"
+
+#include <stddef.h>
+
+#include "dac.h"
+#include "dmac.h"
+#include "eq.h"
+#include "fat.h"
+#include "flac.h"
+#include "index.h"
+#include "library_view.h"
+#include "mp3.h"
+#include "pcm_ring.h"
+#include "timing.h"
+
+#define I2S_TXDR_ADDRESS 0x40030024u
+#define DMA_CONTROL_LOW_LOOPED 0x18909124u
+
+enum {
+    RING_BLOCKS = 8,
+    BLOCK_WORDS = 4088,
+    RING_WORDS = RING_BLOCKS * BLOCK_WORDS,
+    RING_FRAMES = RING_WORDS / 2,
+    WORDS_PER_FRAME = 2,
+    VOLUME_LEVEL_NUMERATOR = 3,
+    VOLUME_LEVEL_DENOMINATOR = 2,
+    RAMP_STEP = 6,
+    RAMP_SERVICE_WAIT_US = 1500,
+    PREFILL_PERCENT = 75,
+    REFILL_FRAMES = 1024
+};
+
+typedef struct PlaybackMemory {
+    int32_t left[FLAC_MAX_BLOCK];
+    int32_t right[FLAC_MAX_BLOCK];
+    union {
+        FlacStream flac;
+        Mp3Stream mp3;
+    } stream;
+} PlaybackMemory;
+
+static uint32_t ring_storage[RING_WORDS];
+static DmaItem items[RING_BLOCKS];
+static PcmRing ring;
+static PlaybackMemory *memory;
+static ByteSource source;
+static FatEntry file;
+static bool output_up;
+static uint32_t output_rate;
+static int shift;
+static MediaFormat format;
+static uint32_t audio_offset;
+static uint32_t track_rate;
+static bool playing;
+static bool paused;
+static bool ended;
+static bool decoding_done;
+static int pending_offset;
+static int pending_count;
+static uint64_t base_frames;
+static uint32_t duration_ms;
+extern const char *service_region;
+static uint32_t last_service_ms;
+static uint8_t track_bits;
+static uint32_t worst_gap_ms;
+static const char *worst_region;
+static uint32_t decode_ms;
+static uint32_t decoded_frames;
+static Eq eq;
+static int eq_preset;
+static uint32_t buffer_dropouts;
+static uint32_t fifo_dropouts;
+static uint8_t target_volume;
+static uint8_t applied_volume;
+
+uint32_t playback_memory_needed(void)
+{
+    return sizeof(PlaybackMemory);
+}
+
+void playback_set_memory(void *area, uint32_t bytes)
+{
+    memory = bytes >= sizeof(PlaybackMemory) ? area : NULL;
+    target_volume = DAC_MUTED;
+    applied_volume = DAC_MUTED;
+}
+
+static uint32_t read_frame(void)
+{
+    uint32_t address = dmac_source();
+    uint32_t base = (uint32_t)(uintptr_t)ring_storage;
+    if (address < base || address >= base + sizeof ring_storage) {
+        return 0;
+    }
+    return (address - base) / (WORDS_PER_FRAME * 4);
+}
+
+static bool file_read(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    (void)context;
+    return fat_read(library_view_fat(), &file, offset, buffer, length) == length;
+}
+
+static void build_dma_items(void)
+{
+    for (uint32_t index = 0; index < RING_BLOCKS; index++) {
+        items[index] = (DmaItem){
+            .source = (uint32_t)(uintptr_t)ring_storage + index * BLOCK_WORDS * 4,
+            .destination = I2S_TXDR_ADDRESS,
+            .next = (uint32_t)(uintptr_t)&items[(index + 1) % RING_BLOCKS],
+            .control_low = DMA_CONTROL_LOW_LOOPED,
+            .control_high = BLOCK_WORDS,
+            .unused = 0,
+        };
+    }
+}
+
+static void decode_into_ring(void)
+{
+    if (pending_count == 0) {
+        uint32_t started = millis();
+        int count = format == MEDIA_MP3
+                        ? mp3_read_block(&memory->stream.mp3, memory->left, memory->right,
+                                         FLAC_MAX_BLOCK)
+                        : flac_read_block(&memory->stream.flac, memory->left, memory->right,
+                                          FLAC_MAX_BLOCK);
+        if (count <= 0) {
+            decoding_done = true;
+            return;
+        }
+        eq_process(&eq, memory->left, memory->right, count, track_bits);
+        pending_offset = 0;
+        pending_count = count;
+        decode_ms += millis() - started;
+        decoded_frames += (uint32_t)count;
+    }
+    uint32_t wrote = pcm_ring_write(&ring, memory->left + pending_offset,
+                                    memory->right + pending_offset, (uint32_t)pending_count, shift);
+    pending_offset += (int)wrote;
+    pending_count -= (int)wrote;
+}
+
+void playback_service(void)
+{
+    if (!output_up) {
+        return;
+    }
+    uint32_t now = millis();
+    if (playing && !paused && now - last_service_ms > worst_gap_ms) {
+        worst_gap_ms = now - last_service_ms;
+        worst_region = service_region;
+    }
+    last_service_ms = now;
+    uint32_t underruns = ring.underruns;
+    pcm_ring_update(&ring, read_frame());
+    bool audible = playing && !paused;
+    if (audible && !decoding_done && ring.underruns != underruns) {
+        buffer_dropouts++;
+    }
+    if (i2s_take_underrun() && audible) {
+        fifo_dropouts++;
+    }
+    if (!playing || paused || memory == NULL) {
+        return;
+    }
+    while (!decoding_done && pcm_ring_free(&ring) >= (pending_count > 0 ? 1u : REFILL_FRAMES)) {
+        decode_into_ring();
+    }
+    if (decoding_done && pending_count == 0 && ring.queued == 0) {
+        playing = false;
+        ended = true;
+    }
+}
+
+static void ramp_volume(uint8_t target)
+{
+    while (applied_volume != target) {
+        uint8_t distance = applied_volume > target ? applied_volume - target : target - applied_volume;
+        uint8_t step = distance > RAMP_STEP ? RAMP_STEP : distance;
+        applied_volume = applied_volume > target ? (uint8_t)(applied_volume - step)
+                                                  : (uint8_t)(applied_volume + step);
+        dac_set_volume_value(applied_volume);
+        delay_us(RAMP_SERVICE_WAIT_US);
+        playback_service();
+    }
+}
+
+static void close_output(void)
+{
+    if (!output_up) {
+        return;
+    }
+    dmac_stop();
+    dac_stop();
+    output_up = false;
+    applied_volume = DAC_MUTED;
+}
+
+static void prefill(void)
+{
+    uint32_t wanted = RING_FRAMES * PREFILL_PERCENT / 100;
+    while (!decoding_done && ring.queued < wanted) {
+        decode_into_ring();
+    }
+}
+
+static bool open_output(uint32_t rate)
+{
+    if (dac_start(rate) != DAC_OK) {
+        return false;
+    }
+    output_up = true;
+    output_rate = rate;
+    pcm_ring_init(&ring, ring_storage, RING_FRAMES);
+    prefill();
+    build_dma_items();
+    if (!dmac_present() || !dmac_start_ring(items, RING_BLOCKS)) {
+        close_output();
+        return false;
+    }
+    i2s_start_dma();
+    i2s_take_underrun();
+    dac_output_on();
+    applied_volume = DAC_MUTED;
+    return true;
+}
+
+static bool open_track(int track)
+{
+    const LibraryIndex *index = library_view_index();
+    if (index == NULL || memory == NULL || track < 0 || track >= index->track_count) {
+        return false;
+    }
+    const IndexTrack *entry = &index->tracks[track];
+    file = (FatEntry){.size = entry->size, .first_cluster = entry->first_cluster,
+                      .contiguous = entry->contiguous != 0};
+    source = (ByteSource){file_read, NULL, file.size};
+    uint32_t rate;
+    if (entry->format == MEDIA_FLAC) {
+        FlacStream *flac = &memory->stream.flac;
+        if (!flac_open(flac, &source) || flac->channels > 2) {
+            return false;
+        }
+        rate = flac->sample_rate;
+        shift = 32 - flac->bits;
+        track_bits = flac->bits;
+        audio_offset = flac->audio_offset;
+        duration_ms = (uint32_t)(flac->total_samples * 1000 / rate);
+    } else if (entry->format == MEDIA_MP3) {
+        Mp3Stream *mp3 = &memory->stream.mp3;
+        if (!mp3_open(mp3, &source)) {
+            return false;
+        }
+        rate = mp3->sample_rate;
+        shift = 32 - mp3->bits;
+        track_bits = mp3->bits;
+        audio_offset = mp3->audio_offset;
+        duration_ms = (uint32_t)entry->seconds * 1000;
+    } else {
+        return false;
+    }
+    if (!dac_supports_rate(rate)) {
+        return false;
+    }
+    format = (MediaFormat)entry->format;
+    track_rate = rate;
+    eq_configure(&eq, eq_preset, rate);
+    return true;
+}
+
+static void reset_decoder_state(void)
+{
+    pending_offset = 0;
+    pending_count = 0;
+    decoding_done = false;
+    ended = false;
+}
+
+bool audio_play_track(int track, uint32_t start_ms)
+{
+    playing = false;
+    paused = false;
+    if (!open_track(track)) {
+        return false;
+    }
+    reset_decoder_state();
+    base_frames = 0;
+    bool rate_changed = !output_up || output_rate != track_rate;
+    if (rate_changed) {
+        close_output();
+        if (!open_output(track_rate)) {
+            return false;
+        }
+    } else {
+        pcm_ring_flush(&ring, read_frame());
+        prefill();
+    }
+    playing = true;
+    last_service_ms = millis();
+    worst_gap_ms = 0;
+    decode_ms = 0;
+    decoded_frames = 0;
+    ramp_volume(target_volume);
+    if (start_ms > 0) {
+        audio_seek_ms(start_ms);
+    }
+    return true;
+}
+
+void audio_set_paused(bool pause)
+{
+    if (!output_up || pause == paused) {
+        return;
+    }
+    paused = pause;
+    last_service_ms = millis();
+    ramp_volume(pause ? DAC_MUTED : target_volume);
+}
+
+void audio_seek_ms(uint32_t position_ms)
+{
+    if (!output_up || memory == NULL || duration_ms == 0) {
+        return;
+    }
+    position_ms = position_ms < duration_ms ? position_ms : duration_ms - 1;
+    uint32_t span = file.size - audio_offset;
+    uint32_t target = audio_offset + (uint32_t)((uint64_t)span * position_ms / duration_ms);
+    if (format == MEDIA_MP3) {
+        mp3_seek_bytes(&memory->stream.mp3, target);
+    } else {
+        flac_seek_bytes(&memory->stream.flac, target);
+    }
+    reset_decoder_state();
+    eq_reset(&eq);
+    pcm_ring_flush(&ring, read_frame());
+    base_frames = (uint64_t)position_ms * output_rate / 1000;
+}
+
+uint32_t audio_position_ms(void)
+{
+    if (!output_up || output_rate == 0) {
+        return 0;
+    }
+    return (uint32_t)((base_frames + pcm_ring_consumed(&ring)) * 1000 / output_rate);
+}
+
+bool audio_track_ended(void)
+{
+    bool result = ended;
+    ended = false;
+    return result;
+}
+
+void audio_set_volume(int volume)
+{
+    int level = volume * VOLUME_LEVEL_NUMERATOR / VOLUME_LEVEL_DENOMINATOR;
+    target_volume = dac_volume_for_level((uint8_t)level);
+    if (output_up && !paused && playing) {
+        applied_volume = target_volume;
+        dac_set_volume_value(target_volume);
+    }
+}
+
+void audio_tick(uint32_t elapsed_ms)
+{
+    (void)elapsed_ms;
+}
+
+void playback_dropouts(uint32_t *buffer, uint32_t *fifo)
+{
+    *buffer = buffer_dropouts;
+    *fifo = fifo_dropouts;
+}
+
+void playback_timing(uint32_t *gap_ms, const char **region, uint32_t *decode_percent,
+                     uint32_t *rate, uint32_t *bits)
+{
+    *rate = output_rate;
+    *bits = track_bits;
+    *gap_ms = worst_gap_ms;
+    *region = worst_region != NULL ? worst_region : "-";
+    uint32_t audio_ms = output_rate != 0 ? (uint32_t)((uint64_t)decoded_frames * 1000 / output_rate) : 0;
+    *decode_percent = audio_ms != 0 ? decode_ms * 100 / audio_ms : 0;
+    worst_gap_ms = 0;
+}
+
+void audio_set_eq(int preset)
+{
+    eq_preset = preset;
+    eq_configure(&eq, preset, track_rate);
+}
+
+void playback_shutdown(void)
+{
+    playing = false;
+    paused = false;
+    close_output();
+}

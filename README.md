@@ -1,0 +1,125 @@
+# neofw
+
+From-scratch firmware for the Fosi Audio DAP Neo (Rockchip RKnano, 2x Cortex-M3).
+Every line in `src/` is written for this project. Nothing is copied from Fosi's firmware or from NeoPod; NeoPod was read only for hardware facts (register addresses, pin numbers, the panel init sequence).
+
+## Status
+
+| Milestone | State |
+|---|---|
+| 1. Boot, display, keys, wheel | Runs on hardware (input test, `DP3_V139.IMG`) |
+| 2. UI shell in a YouTube Music style | Runs on hardware (`DP3_V140.IMG`) |
+| 2b. CPU at 200 MHz | Flashed, waiting for confirmation (`DP3_V141.IMG`) |
+| 3b. Your music in the UI: library scan (6,000 songs), CJK text from `extra.fnt` | Runs on hardware (`DP3_V147.IMG`) |
+| 4. FLAC playback (DMA ring, DAC) | Built; not yet run on hardware (`DP3_V153.IMG`). The DAC beep test (hold OK at power-on) runs on hardware. |
+| 3c. Album art (embedded baseline JPEG) | Built and checked on the PC; not yet run on hardware (`DP3_V148.IMG`) |
+| 3a. SD card reading + storage test | Built, not yet run on hardware (`DP3_V142.IMG`) |
+| 3+. Audio, storage, USB, Bluetooth | Not started |
+
+The UI browses the music on the SD card. FLAC files play through the headphone jack (8-24 bit, 44.1/48/88.2/96/176.4/192 kHz); MP3 files play too (MPEG-1, 2 and 2.5 layer III; the DAC only accepts 44.1 and 48 kHz of those rates). WAV is not played yet and shows "This file can't be played yet". Seeking is approximate: it jumps by file position, then plays from the next frame. There is a short gap between tracks, and the DAC stays powered while paused.
+
+Album art comes from the picture embedded in an album's first track. If that is missing or can't be decoded, a `cover.jpg`, `folder.jpg` or `front.jpg` (or `.jpeg`, any case) in the song's folder or its parent folder is used. Baseline JPEG only: progressive JPEG and PNG show the colored placeholder. Covers are decoded on demand into a cache in the second core's RAM (one 160 px, eight 104 px) and are not saved between screens.
+
+## Controls
+
+| Input | Action |
+|---|---|
+| Scroll wheel | Move focus |
+| OK tap | Select |
+| OK double press | Back; on a top-level tab, jump to the bottom bar (and back) |
+| OK hold | Open or close Now Playing |
+| VOL+ / VOL- | Volume (shown as an overlay) |
+| Power tap | Screen off / on |
+| Power hold 1.5 s | Power off |
+| Hold VOL- while powering on | Input test (raw key, ADC and wheel readout, CPU clock) |
+| Hold OK while powering on | Audio test: starts the headphone DAC and plays three quiet 441 Hz tones (volume levels 10, 18, 26); hold Power to exit |
+| Hold VOL+ while powering on | Storage test (SD card size, read speed, root folder, first song's tags; OK retries) |
+
+## Layout
+
+| Path | Contents | Runs on |
+|---|---|---|
+| `src/board/` | Startup, GPIO, timing, LCD, keys, main loop, input test | Device only |
+| `src/fs/` | Read-only FAT16/FAT32/exFAT reader (UTF-8 names), SD card identification protocol | Device and PC |
+| `src/library/` | Library indexer: scans the card, reads tags, groups albums, artists, genres | Device and PC |
+| `src/media/` | Tag reader (title, artist, album, duration, cover location) for FLAC, MP3, WAV; baseline JPEG decoder; FLAC decoder (not yet used by the player) | Device and PC |
+| `src/ui/` | Graphics, fonts, app state, screens, play queue, button gestures | Device and PC |
+| `assets/fonts/` | Roboto and Material Icons (Apache-2.0, licenses included) | Source for `tools/make_fonts.py` |
+
+## Build
+
+1. `python build.py --stock path\to\DP3_V137.img --version 140` writes `out\DP3_V140.IMG`.
+2. `python build.py --standalone --version 140` writes `out\DP3_V140_standalone.IMG` (experimental container, no Fosi files).
+
+The stock image is not in this repo (SHA-256 `fcc1cd3e35b46f1f8dbcb8da39fcc5eb3f1d469cdfade5e9c6ea3bd71ac6deef`). Needs `arm-none-eabi-gcc` (found in `..\toolchains\xpack-*` or on `PATH`) and Python 3.8+.
+
+Regenerate fonts and icons after changing `tools/make_fonts.py`: `..\toolchains\.venv\Scripts\python.exe tools\make_fonts.py`.
+
+## Install
+
+1. Install the Rockchip driver (`reference\restore-tool\drivers\DriverAssistant_v5.14\DriverInstall.exe`).
+2. Enter recovery: unplug USB, hold VOL+, VOL- and OK, plug in USB, release after 3-5 s. Screen stays black.
+3. `python reference\restore-tool\restore-stock.py neofw\out\DP3_V140.IMG`
+4. Unplug, press the reset pinhole, press Power.
+
+Go back to stock with the same steps and no argument.
+
+## SD card
+
+- Music: FLAC, MP3 or WAV anywhere on a FAT16, FAT32 or exFAT card, up to 8 folders deep.
+- Extra characters: copy the single file `out\sdcard\extra.fnt` (4.5 MB) to the root of the card (`neofw\extra.fnt` also works). It adds Japanese, Chinese, Korean, Cyrillic, Greek and Latin Extended. Without it those characters show as `?`. Rebuild it with `python tools\make_extra_font.py` (Roboto, Apache-2.0; Noto Sans CJK JP, OFL-1.1).
+
+## Checks on the PC
+
+All use `zig cc` from `..\toolchains\.venv` (`pip install ziglang`).
+
+| Command | What it checks |
+|---|---|
+| `python tests\run_unit.py` | Play queue (shuffle, repeat, skip), OK-button tap/double/hold with debounce, text formatting, SD card identification against a simulated card |
+| `python tests\test_fat.py` | FAT16, FAT32 and exFAT reader against generated disk images, including Unicode names and fragmented files (78 cases) |
+| `python tests\test_tags.py` | Tag reader: FLAC Vorbis comments and pictures, ID3v2.2/2.3/2.4 (Latin-1, UTF-16, UTF-8), ID3v1, MP3 Xing/CBR duration, WAV; ~380 truncated or corrupted files with no out-of-range read |
+| `python tests\test_index.py` | Library indexer on FAT32 and exFAT images: album grouping, disc/track order, compilations, untagged files, hidden folders, full-index truncation |
+| `python tests\test_jpeg.py` | JPEG decoder against Pillow: all chroma layouts, every reduction factor, odd sizes, grayscale, restart markers, ~440 corrupted files |
+| `python tests\test_flac.py` | FLAC decoder against libFLAC output, sample for sample: every compression level, 8/16/24-bit, mono/stereo and all stereo modes, 22-192 kHz, silence, clipping, wasted bits, damaged frames, ~360 corrupted files |
+| `python tests\run_unit.py` (test_pcm_ring) | The audio ring: interleaving, wrap, full and underrun handling, flush, frame counting |
+| `python tests\run_unit.py` (test_save_file) | Saved state: round trip, newest copy wins, interrupted or garbled writes keep the previous copy, never writes outside the file |
+| `python tests\test_mp3.py` | MP3 decoder against mpg123 (within 2 of 65536 steps): all nine sample rates, mono, short blocks, CBR/VBR/ABR, ID3 skip, seek, truncated and corrupted files. Intensity stereo and mixed blocks are implemented but no encoder here produces them, so they are untested. |
+| `python tests\test_covers.py` | Cover cache: load on demand, missing and unsupported covers, abort and retry, visible covers never evicted |
+| `python tools\ui_preview.py` | Drives the real UI code through scripted key presses, saves screenshots to `build\preview\`, fails if strip rendering differs from whole-frame rendering |
+
+Run them with `..\toolchains\.venv\Scripts\python.exe`.
+
+## Memory map
+
+| Region | Address | Size |
+|---|---|---|
+| Entry vector (`.data`) | `0x03004000` | 8 B |
+| `.bss` | `0x03004008` | up to `0x0304C000` |
+| Code and vectors | `0x03050000` | `0x29C14` max |
+| Stack top | `0x03004000` | grows down |
+
+Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
+
+## Settings screen
+
+The **Settings** tab, fourth in the bottom bar. Brightness: tap the row, turn the wheel (10
+levels, PWM on the backlight pin), tap or double-press OK to finish. Equalizer: each tap selects the next preset (Off, Bass boost, Treble boost, Vocal, V-shape). Battery level, voltage and
+charging state are shown there and as a small gauge in the top-right corner of the main screens.
+The battery percentage comes from the voltage (averaged over 32 readings), so it moves a little
+under load.
+
+## USB file transfer
+
+Settings → **USB file transfer** (plug the cable in first). The player shows up on the computer as
+a USB drive holding the SD card (full speed, about 1 MB/s at best; writes are slower because each
+512-byte sector is written on its own). Eject the drive on the computer, unplug, or hold OK for one
+second to finish; the player then rescans the library. Playback stops while connected.
+
+## Saved settings
+
+Copy `out/sdcard/neofw.sav` (8 KB, made by `build.py`) to the root of the SD card once. The firmware
+keeps the volume, shuffle, repeat, liked songs (up to 1016) and the song and position to resume in
+it, plus the screen brightness. Without the file nothing is saved. The firmware never creates files or changes the file
+system: it only overwrites the 16 sectors that already belong to this file, alternating between
+two copies and reading each write back. Songs are remembered by where their file starts on the
+card, so re-copying a song forgets its like.
