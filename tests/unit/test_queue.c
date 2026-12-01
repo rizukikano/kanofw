@@ -175,6 +175,54 @@ static void a_full_queue_refuses_another_song(void)
     CHECK_EQ(queue.count, QUEUE_MAX);
 }
 
+static void jumping_ahead_and_removing_a_song(void)
+{
+    static const uint16_t TRACKS[5] = {10, 11, 12, 13, 14};
+    Queue queue;
+    queue_init(&queue, 1);
+    queue_set(&queue, TRACKS, 5, 0, false);
+    CHECK(queue_jump(&queue, 2));
+    CHECK_EQ(queue_current(&queue), 12);
+    CHECK(!queue_jump(&queue, 5));
+    CHECK(!queue_jump(&queue, -1));
+    CHECK(!queue_remove(&queue, 2));
+    CHECK(!queue_remove(&queue, 1));
+    CHECK(!queue_remove(&queue, 5));
+    CHECK(queue_remove(&queue, 3));
+    CHECK_EQ(queue.count, 4);
+    CHECK(queue_advance(&queue));
+    CHECK_EQ(queue_current(&queue), 14);
+    CHECK(!queue_advance(&queue));
+    queue_set_shuffle(&queue, true);
+    queue_set_shuffle(&queue, false);
+    CHECK_EQ(queue.count, 4);
+    int seen13 = 0;
+    for (int index = 0; index < queue.count; index++) {
+        seen13 += queue.order[index] == 13;
+    }
+    CHECK_EQ(seen13, 0);
+    CHECK_EQ(queue_current(&queue), 14);
+}
+
+static void removing_one_of_two_copies_keeps_the_other(void)
+{
+    static const uint16_t TRACKS[3] = {10, 11, 12};
+    Queue queue;
+    queue_init(&queue, 1);
+    queue_set(&queue, TRACKS, 3, 0, false);
+    CHECK_EQ(queue_add(&queue, 12), QUEUE_ADD_NEXT);
+    CHECK_EQ(queue.count, 4);
+    CHECK(queue_remove(&queue, 1));
+    CHECK_EQ(queue.count, 3);
+    queue_set_shuffle(&queue, true);
+    queue_set_shuffle(&queue, false);
+    int seen12 = 0;
+    for (int index = 0; index < queue.count; index++) {
+        seen12 += queue.order[index] == 12;
+    }
+    CHECK_EQ(seen12, 1);
+}
+
 int main(void)
 {
     empty_queue_has_no_current_track_and_cannot_move();
@@ -190,5 +238,7 @@ int main(void)
     oversized_lists_are_truncated();
     a_song_added_twice_plays_next_then_moves_to_the_end();
     a_full_queue_refuses_another_song();
+    jumping_ahead_and_removing_a_song();
+    removing_one_of_two_copies_keeps_the_other();
     return check_report();
 }

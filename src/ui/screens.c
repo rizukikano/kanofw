@@ -344,6 +344,18 @@ static void build_tracks(Ui *ui)
         gfx_text(ui->canvas, &FONT_SMALL, screen.x, screen.y, line, COLOR_TEXT_2, 0);
     }
     y += FONT_SMALL.line_height + 12;
+    bool queue = (ui->view->arg & 0xF) == SOURCE_QUEUE;
+    if (queue && list.count > 0) {
+        if (ui_deco(ui, (Rect){MARGIN, y - 6, SCREEN_W - 2 * MARGIN, FONT_SMALL.line_height}, -1,
+                    &screen)) {
+            gfx_text(ui->canvas, &FONT_SMALL, screen.x, screen.y,
+                     "Tap to play from there \xE2\x80\xA2 hold to remove", COLOR_TEXT_3, screen.w);
+        }
+        y += FONT_SMALL.line_height + 4;
+        track_rows(ui, y, &list, false);
+        bottom_padding(ui, y + list.count * TRACK_ROW);
+        return;
+    }
     if (list.count == 0) {
         bool liked = (ui->view->arg & 0xF) == SOURCE_LIKED;
         ui_empty(ui, y + 10, liked ? "No liked songs yet" : "Nothing played yet",

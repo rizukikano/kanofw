@@ -38,6 +38,7 @@ SCENARIOS = [
      "shot:14_liked"],
     ["w:1", "ok", "shot:15_liked_empty"],
     ["w:13", "ok", "vol:3", "shot:16_volume"],
+    ["w:5", "ok", "w:3", "ok", "hold", "w:3", "shot:58_player_queue_button", "ok", "shot:59_up_next", "w:2", "hold", "shot:60_up_next_removed", "t:2500", "ok", "shot:61_up_next_jumped", "hold", "shot:62_back_to_player"],
     ["w:13", "ok", "back", "shot:17_nav_focus"],
     ["w:13", "ok", "w:5", "ok", "w:-16", "ok", "shot:18_history"],
     ["w:7", "ok", "shot:20_cjk_album", "w:5", "shot:23_cjk_tracks", "w:1", "ok", "hold",

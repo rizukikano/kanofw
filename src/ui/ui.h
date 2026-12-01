@@ -96,6 +96,7 @@ typedef enum Control {
     CONTROL_PLAY,
     CONTROL_NEXT,
     CONTROL_REPEAT,
+    CONTROL_QUEUE,
     CONTROL_COUNT
 } Control;
 

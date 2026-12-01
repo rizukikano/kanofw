@@ -38,3 +38,5 @@ bool queue_skip_previous(Queue *queue);
 void queue_set_shuffle(Queue *queue, bool shuffle);
 void queue_cycle_repeat(Queue *queue);
 QueueAdd queue_add(Queue *queue, int track);
+bool queue_jump(Queue *queue, int position);
+bool queue_remove(Queue *queue, int position);

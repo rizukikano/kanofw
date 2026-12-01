@@ -19,7 +19,7 @@ enum {
     FOCUS_RADIUS = 18
 };
 
-static const int CONTROL_X[CONTROL_COUNT] = {208, 0, 30, 76, 120, 164, 210};
+static const int CONTROL_X[CONTROL_COUNT] = {208, 0, 30, 76, 120, 164, 210, 218};
 
 static Rect control_rect(Control control)
 {
@@ -28,6 +28,9 @@ static Rect control_rect(Control control)
     }
     if (control == CONTROL_LIKE) {
         return (Rect){CONTROL_X[control] - 14, TITLE_Y - 2, 28, 28};
+    }
+    if (control == CONTROL_QUEUE) {
+        return (Rect){CONTROL_X[control] - 16, 4, 32, 32};
     }
     int radius = control == CONTROL_PLAY ? PLAY_RADIUS : FOCUS_RADIUS;
     return (Rect){CONTROL_X[control] - radius, CONTROL_Y - radius, radius * 2, radius * 2};
@@ -68,6 +71,8 @@ static const Icon *control_icon(const App *app, Control control)
         return &ICON_SKIP_NEXT_32;
     case CONTROL_REPEAT:
         return queue->repeat == REPEAT_ONE ? &ICON_REPEAT_ONE_24 : &ICON_REPEAT_24;
+    case CONTROL_QUEUE:
+        return &ICON_QUEUE_MUSIC_24;
     default:
         return NULL;
     }

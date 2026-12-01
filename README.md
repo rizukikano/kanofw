@@ -169,6 +169,14 @@ version, then the audio path: output format, decode load (time spent decoding as
 audio played), the longest gap between service calls since the screen opened and the part of the
 program that caused it, and buffer / FIFO dropouts.
 
+## Up next
+
+On Now Playing, the list icon in the top-right corner (one wheel click past Repeat) opens **Up
+next**: the playing song first, then everything queued after it. Tap a song to play from there
+(the songs before it are skipped), hold OK on a song to remove it from the queue, hold OK on the
+playing song or double-press OK to go back. Holding OK on a song row anywhere else still adds it
+to play next.
+
 ## Gapless playback
 
 When a song ends, the next one is decoded straight into the same audio buffer, so albums play

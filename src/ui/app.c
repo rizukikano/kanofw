@@ -100,6 +100,13 @@ void app_view_tracks(const App *app, const View *view, TrackList *list)
         }
         return;
     }
+    if (view->kind == VIEW_TRACKS && (view->arg & 0xF) == SOURCE_QUEUE) {
+        const Queue *queue = &app->player.queue;
+        for (int position = queue->position; position < queue->count; position++) {
+            add_track(list, queue->order[position]);
+        }
+        return;
+    }
     if (view->kind == VIEW_TRACKS && (view->arg & 0xF) == SOURCE_HISTORY) {
         for (int index = 0; index < app->history_count; index++) {
             add_track(list, app->history[index]);
@@ -144,6 +151,8 @@ const char *app_view_title(const App *app, const View *view)
             return "Liked songs";
         case SOURCE_HISTORY:
             return "History";
+        case SOURCE_QUEUE:
+            return "Up next";
         case SOURCE_GENRE:
             return library_genre(view->arg >> 4);
         default:
@@ -489,6 +498,9 @@ static void do_control(App *app, Control control)
         app->save_wanted = true;
         show_toast(app, repeat_label(player->queue.repeat));
         break;
+    case CONTROL_QUEUE:
+        push_view(app, VIEW_TRACKS, SOURCE_QUEUE);
+        break;
     default:
         break;
     }
@@ -616,6 +628,12 @@ static uint8_t next_choice(App *app, PowerChoice kind, int choice)
     return (uint8_t)((choice + 1) % power_choice_count(kind));
 }
 
+static bool showing_queue(const App *app)
+{
+    const View *view = &app->views[app->depth - 1];
+    return view->kind == VIEW_TRACKS && (view->arg & 0xF) == SOURCE_QUEUE;
+}
+
 static void activate(App *app, const Item *item)
 {
     switch (item->kind) {
@@ -632,7 +650,16 @@ static void activate(App *app, const Item *item)
         push_view(app, VIEW_TRACKS, SOURCE_GENRE | item->value << 4);
         break;
     case ITEM_TRACK:
-        play_view(app, item->value, false);
+        if (showing_queue(app)) {
+            Queue *queue = &app->player.queue;
+            if (item->value > 0 && queue_jump(queue, queue->position + item->value)) {
+                app->player.playing = start_track(app, true);
+                app_view(app)->focus = 0;
+                follow_focus(app);
+            }
+        } else {
+            play_view(app, item->value, false);
+        }
         break;
     case ITEM_CONTROL:
         do_control(app, (Control)item->value);
@@ -761,6 +788,17 @@ static void on_hold(App *app)
 {
     static const char *const ADDED[] = {"Queue is full", "Plays next", "Added to the end"};
     Item item;
+    if (showing_queue(app)) {
+        Queue *queue = &app->player.queue;
+        if (!app->nav_focused && focused_item(app, &item) && item.kind == ITEM_TRACK &&
+            queue_remove(queue, queue->position + item.value)) {
+            show_toast(app, "Removed from the queue");
+            follow_focus(app);
+        } else {
+            pop_view(app);
+        }
+        return;
+    }
     if (!app->nav_focused && app_has_player(app) && focused_item(app, &item) &&
         item.kind == ITEM_TRACK) {
         TrackList list;

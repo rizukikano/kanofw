@@ -165,3 +165,32 @@ QueueAdd queue_add(Queue *queue, int track)
     queue->source[queue->count++] = (uint16_t)track;
     return QUEUE_ADD_NEXT;
 }
+
+bool queue_jump(Queue *queue, int position)
+{
+    if (position < 0 || position >= queue->count) {
+        return false;
+    }
+    queue->position = position;
+    return true;
+}
+
+bool queue_remove(Queue *queue, int position)
+{
+    if (position <= queue->position || position >= queue->count) {
+        return false;
+    }
+    uint16_t track = queue->order[position];
+    int listed = queue->count - 1;
+    while (listed > 0 && queue->source[listed] != track) {
+        listed--;
+    }
+    for (int index = listed; index < queue->count - 1; index++) {
+        queue->source[index] = queue->source[index + 1];
+    }
+    for (int index = position; index < queue->count - 1; index++) {
+        queue->order[index] = queue->order[index + 1];
+    }
+    queue->count--;
+    return true;
+}
