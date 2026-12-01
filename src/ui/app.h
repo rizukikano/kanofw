@@ -106,6 +106,12 @@ typedef struct App {
     uint8_t sleep_minutes;
     uint32_t sleep_deadline;
     int8_t unlock_steps;
+    bool letter_mode;
+    char letter[5];
+    int16_t spin_clicks;
+    uint32_t spin_started;
+    uint32_t spin_at;
+    uint32_t letter_until;
     uint32_t unlock_started;
 } App;
 

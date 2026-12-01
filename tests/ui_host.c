@@ -79,6 +79,11 @@ static int run(const char *directory, const char *token)
         advance((uint32_t)atoi(token + 2));
         return 0;
     }
+    if (strncmp(token, "spin:", 5) == 0) {
+        app_key(&app, APP_KEY_WHEEL, atoi(token + 5));
+        advance(30);
+        return 0;
+    }
     if (strncmp(token, "w:", 2) == 0) {
         app_key(&app, APP_KEY_WHEEL, atoi(token + 2));
     } else if (strncmp(token, "vol:", 4) == 0) {

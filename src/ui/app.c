@@ -655,6 +655,99 @@ static void seek(App *app, int steps)
     audio_seek_ms((uint32_t)position);
 }
 
+enum {
+    SPIN_GAP_MS = 300,
+    SPIN_CLICKS = 10,
+    SPIN_CLICKS_PER_SECOND = 12,
+    LETTER_SHOW_MS = 700,
+    KEY_SYMBOL = '#',
+    KEY_OTHER_SCRIPT = 0x100
+};
+
+static const char *sorted_name(const Item *item)
+{
+    const char *name = item->kind == ITEM_ALBUM ? library_album(item->value).title
+                                                : library_artist(item->value);
+    bool article = (name[0] == 'T' || name[0] == 't') && (name[1] == 'H' || name[1] == 'h') &&
+                   (name[2] == 'E' || name[2] == 'e') && name[3] == ' ';
+    return article ? name + 4 : name;
+}
+
+static int letter_key(const char *name)
+{
+    unsigned char first = (unsigned char)name[0];
+    if (first >= 'a' && first <= 'z') {
+        return first - 'a' + 'A';
+    }
+    if (first >= 'A' && first <= 'Z') {
+        return first;
+    }
+    return first < 0x80 ? KEY_SYMBOL : KEY_OTHER_SCRIPT | first;
+}
+
+static bool in_letter_list(const Item *item, const Item *like)
+{
+    return item->kind == like->kind && item->shelf < 0;
+}
+
+static void jump_letter(App *app, int direction)
+{
+    Ui *ui = &shared_ui;
+    View *view = app_view(app);
+    int focus = view->focus;
+    const Item *start = &ui->items[focus];
+    int key = letter_key(sorted_name(start));
+    int target = focus;
+    for (int index = focus + direction;
+         index >= 0 && index < ui->count && in_letter_list(&ui->items[index], start);
+         index += direction) {
+        target = index;
+        if (letter_key(sorted_name(&ui->items[index])) != key) {
+            break;
+        }
+    }
+    key = letter_key(sorted_name(&ui->items[target]));
+    while (direction < 0 && target > 0 && in_letter_list(&ui->items[target - 1], start) &&
+           letter_key(sorted_name(&ui->items[target - 1])) == key) {
+        target--;
+    }
+    const char *name = sorted_name(&ui->items[target]);
+    int length = 0;
+    if (key < KEY_OTHER_SCRIPT) {
+        app->letter[length++] = (char)key;
+    } else {
+        do {
+            app->letter[length] = name[length];
+            length++;
+        } while (length < 4 && ((unsigned char)name[length] & 0xC0) == 0x80);
+    }
+    app->letter[length] = '\0';
+    app->letter_until = app->now + LETTER_SHOW_MS;
+    view->focus = (int16_t)target;
+    follow_focus(app);
+}
+
+static bool spinning_through_names(App *app, int steps)
+{
+    bool continues = app->now - app->spin_at < SPIN_GAP_MS &&
+                     (steps > 0) == (app->spin_clicks > 0);
+    if (!continues) {
+        app->spin_clicks = 0;
+        app->spin_started = app->now;
+        app->letter_mode = false;
+    }
+    app->spin_at = app->now;
+    app->spin_clicks = (int16_t)clamp(app->spin_clicks + steps, -1000, 1000);
+    int clicks = app->spin_clicks < 0 ? -app->spin_clicks : app->spin_clicks;
+    uint32_t elapsed = app->now - app->spin_started;
+    app->letter_mode = app->letter_mode ||
+                       (clicks >= SPIN_CLICKS &&
+                        (uint32_t)clicks * 1000u >= SPIN_CLICKS_PER_SECOND * elapsed);
+    Item item;
+    return app->letter_mode && app_view(app)->kind == VIEW_LIBRARY && focused_item(app, &item) &&
+           (item.kind == ITEM_ALBUM || item.kind == ITEM_ARTIST) && item.shelf < 0;
+}
+
 static void on_wheel(App *app, int steps)
 {
     if (app->scrubbing) {
@@ -673,6 +766,10 @@ static void on_wheel(App *app, int steps)
     }
     if (app->nav_focused) {
         app->nav_focus = clamp(app->nav_focus + steps, app_has_player(app) ? 0 : 1, 4);
+        return;
+    }
+    if (spinning_through_names(app, steps)) {
+        jump_letter(app, steps > 0 ? 1 : -1);
         return;
     }
     View *view = app_view(app);
@@ -1014,6 +1111,7 @@ void app_tick(App *app, uint32_t now_ms)
     }
     expire(app, &app->volume_until);
     expire(app, &app->toast_until);
+    expire(app, &app->letter_until);
 }
 
 bool app_wants_frame(const App *app)

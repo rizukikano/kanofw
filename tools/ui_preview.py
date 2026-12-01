@@ -30,6 +30,7 @@ SCENARIOS = [
     ["back", "w:1", "ok", "shot:08_explore"],
     ["back", "w:1", "ok", "w:5", "ok", "shot:09_genre"],
     ["back", "w:2", "ok", "shot:10_library_albums"],
+    ["back", "w:2", "ok", "w:3", "spin:4", "spin:4", "spin:3", "t:400", "shot:43_letter_jump", "spin:-4", "spin:-4", "spin:-3", "spin:-1", "t:400", "shot:44_letter_back", "t:900", "shot:45_letter_gone"],
     ["back", "w:2", "ok", "w:1", "ok", "shot:11_library_artists", "w:2", "ok",
      "shot:12_artist"],
     ["w:13", "ok", "hold", "w:-4", "ok", "shot:13_liked_toast", "hold", "w:-12", "ok",
