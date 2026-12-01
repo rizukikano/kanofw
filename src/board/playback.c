@@ -53,7 +53,6 @@ typedef struct PlaybackMemory {
     int32_t left[FLAC_MAX_BLOCK];
     int32_t right[FLAC_MAX_BLOCK];
     union {
-        FlacStream flac;
         Mp3Stream mp3;
         WavStream wav;
         AlacStream alac;
@@ -77,6 +76,7 @@ static bool playing;
 static bool paused;
 static bool ended;
 static bool end_reported;
+static FlacStream flac_stream;
 static bool lossless_m4a;
 static bool decoding_done;
 static int pending_offset;
@@ -167,7 +167,7 @@ static int read_block(void)
         return mp3_read_block(&memory->stream.mp3, memory->left, memory->right, FLAC_MAX_BLOCK);
     }
     if (format == MEDIA_FLAC) {
-        return flac_read_block(&memory->stream.flac, memory->left, memory->right, FLAC_MAX_BLOCK);
+        return flac_read_block(&flac_stream, memory->left, memory->right, FLAC_MAX_BLOCK);
     }
     if (format == MEDIA_M4A && !lossless_m4a) {
         return aac_read_block(&memory->stream.aac, memory->left, memory->right, FLAC_MAX_BLOCK);
@@ -408,7 +408,7 @@ static bool open_track(int track)
     uint32_t rate;
     MediaFormat kind = index_track_format(entry);
     if (kind == MEDIA_FLAC) {
-        FlacStream *flac = &memory->stream.flac;
+        FlacStream *flac = &flac_stream;
         if (!flac_open(flac, &source) || flac->channels > 2) {
             return false;
         }
@@ -560,7 +560,7 @@ void audio_seek_ms(uint32_t position_ms)
     } else if (format == MEDIA_WAV) {
         wav_seek_bytes(&memory->stream.wav, target);
     } else {
-        flac_seek_bytes(&memory->stream.flac, target);
+        flac_seek_bytes(&flac_stream, target);
     }
     fade_before_jump();
     reset_decoder_state();

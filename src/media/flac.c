@@ -8,7 +8,8 @@ enum {
     CHANNELS_SIDE_RIGHT = 9,
     CHANNELS_MID_SIDE = 10,
     SYNC_CODE = 0x3FFE,
-    RESYNC_LIMIT = 1 << 20
+    RESYNC_LIMIT = 1 << 20,
+    WINDOW_SAMPLES = 256
 };
 
 typedef struct Frame {
@@ -315,7 +316,7 @@ static bool read_residual(FlacStream *s, int32_t *out, int block_size, int order
     return true;
 }
 
-static void restore_fixed(int32_t *out, int block_size, int order)
+static void restore_fixed_window(int32_t *out, int block_size, int order)
 {
     static const int8_t WEIGHTS[5][4] = {
         {0, 0, 0, 0}, {1, 0, 0, 0}, {2, -1, 0, 0}, {3, -3, 1, 0}, {4, -6, 4, -1}};
@@ -366,8 +367,8 @@ static int bits_for_order(int order)
     return bits;
 }
 
-static void restore_lpc(int32_t *out, int block_size, int order, const int32_t *weights, int shift,
-                        int sample_bits, int precision)
+static void restore_lpc_window(int32_t *out, int block_size, int order, const int32_t *weights,
+                               int shift, int sample_bits, int precision)
 {
     if (sample_bits + precision + bits_for_order(order) <= 32) {
         restore_lpc_narrow(out, block_size, order, weights, shift);
@@ -395,6 +396,44 @@ static void restore_lpc_generic(int32_t *out, int block_size, int order, const i
             sum += (int64_t)weights[tap] * out[index - 1 - tap];
         }
         out[index] = (int32_t)(uint32_t)((uint64_t)out[index] + (uint64_t)(sum >> shift));
+    }
+}
+
+static int window_count(int start, int block_size)
+{
+    return block_size - start < WINDOW_SAMPLES ? block_size - start : WINDOW_SAMPLES;
+}
+
+static void copy_samples(int32_t *to, const int32_t *from, int count)
+{
+    for (int index = 0; index < count; index++) {
+        to[index] = from[index];
+    }
+}
+
+static void restore_fixed(int32_t *out, int block_size, int order)
+{
+    int32_t window[MAX_LPC_ORDER + WINDOW_SAMPLES];
+    if (order == 0) {
+        return;
+    }
+    for (int start = order; start < block_size; start += WINDOW_SAMPLES) {
+        int count = window_count(start, block_size);
+        copy_samples(window, out + start - order, order + count);
+        restore_fixed_window(window, order + count, order);
+        copy_samples(out + start, window + order, count);
+    }
+}
+
+static void restore_lpc(int32_t *out, int block_size, int order, const int32_t *weights, int shift,
+                        int sample_bits, int precision)
+{
+    int32_t window[MAX_LPC_ORDER + WINDOW_SAMPLES];
+    for (int start = order; start < block_size; start += WINDOW_SAMPLES) {
+        int count = window_count(start, block_size);
+        copy_samples(window, out + start - order, order + count);
+        restore_lpc_window(window, order + count, order, weights, shift, sample_bits, precision);
+        copy_samples(out + start, window + order, count);
     }
 }
 
