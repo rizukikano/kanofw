@@ -25,6 +25,7 @@ SCENARIOS = [
     ["w:7", "shot:02_home_shelf"],
     ["w:13", "ok", "shot:03_home_playing"],
     ["w:5", "ok", "shot:04_album", "w:4", "shot:05_album_tracks"],
+    ["w:5", "ok", "w:2", "ok", "shot:49_album_liked", "back", "t:2500", "shot:50_home_liked", "back", "w:2", "ok", "w:3", "shot:51_library_liked"],
     ["w:5", "ok", "w:3", "ok", "hold", "shot:06_player", "w:2", "ok", "shot:07_player_repeat",
      "w:-5", "ok", "w:5", "shot:19_player_scrub"],
     ["back", "w:1", "ok", "shot:08_explore"],

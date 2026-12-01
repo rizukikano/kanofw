@@ -175,6 +175,11 @@ void ui_album_card(Ui *ui, int x, int y, int size, int album, int shelf)
     if (focused) {
         focus_ring(ui->canvas, art, 6);
     }
+    if (app_album_liked(ui->app, album)) {
+        gfx_circle(ui->canvas, art.x + size - 14, art.y + 14, 11, COLOR_BLACK);
+        gfx_icon_centered(ui->canvas, &ICON_FAVORITE_16, art.x + size - 14, art.y + 14,
+                          COLOR_ACCENT);
+    }
     const Album info_value = library_album(album);
     const Album *info = &info_value;
     int text_y = screen.y + size + CARD_TEXT_GAP;

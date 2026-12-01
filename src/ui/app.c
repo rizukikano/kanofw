@@ -348,6 +348,27 @@ static void shuffle_everything(App *app)
     play_list(app, &list, -1, true, "All songs");
 }
 
+enum {
+    ALBUM_LIKE_FLAG = 0x80000000u
+};
+
+bool app_album_liked(const App *app, int album)
+{
+    return album >= 0 && album < APP_MAX_ALBUMS &&
+           (app->liked_albums[album / 8] >> (album % 8) & 1u);
+}
+
+static void toggle_album_like(App *app, int album)
+{
+    if (album < 0 || album >= APP_MAX_ALBUMS) {
+        return;
+    }
+    app->liked_albums[album / 8] ^= (uint8_t)(1u << (album % 8));
+    app->save_wanted = true;
+    show_toast(app, app_album_liked(app, album) ? "Added to liked albums"
+                                                : "Removed from liked albums");
+}
+
 static void toggle_like(App *app, int track)
 {
     if (track < 0 || track >= APP_MAX_TRACKS) {
@@ -381,6 +402,9 @@ static void do_action(App *app, Action action)
         break;
     case ACTION_SHUFFLE_VIEW:
         play_view(app, -1, true);
+        break;
+    case ACTION_LIKE_ALBUM:
+        toggle_album_like(app, app_view(app)->arg);
         break;
     case ACTION_GO_ALBUMS:
     case ACTION_GO_ARTISTS:
@@ -937,6 +961,13 @@ void app_export(const App *app, SavedImage *image)
             image->likes[image->like_count++] = library_track_id(track);
         }
     }
+    int albums = library_album_count();
+    for (int album = 0; album < albums && image->like_count < SAVE_MAX_LIKES; album++) {
+        if (app_album_liked(app, album)) {
+            image->likes[image->like_count++] =
+                library_track_id(library_album(album).first_track) | ALBUM_LIKE_FLAG;
+        }
+    }
 }
 
 static bool saved_like(const SavedImage *image, uint32_t id)
@@ -999,6 +1030,13 @@ void app_import(App *app, const SavedImage *image)
         app->eq = eq_sanitized(app->eq);
     }
     audio_set_eq(&app->eq);
+    int albums = library_album_count();
+    for (int album = 0; album < albums && album < APP_MAX_ALBUMS; album++) {
+        uint32_t id = library_track_id(library_album(album).first_track) | ALBUM_LIKE_FLAG;
+        if (image->like_count <= SAVE_MAX_LIKES && saved_like(image, id)) {
+            app->liked_albums[album / 8] |= (uint8_t)(1u << (album % 8));
+        }
+    }
     int tracks = library_track_count();
     int resume_track = -1;
     for (int track = 0; track < tracks && track < APP_MAX_TRACKS; track++) {

@@ -14,6 +14,7 @@ enum {
     APP_VIEW_DEPTH = 6,
     APP_HISTORY = 32,
     APP_MAX_TRACKS = 8192,
+    APP_MAX_ALBUMS = 1024,
     APP_VOLUME_MAX = 30,
     APP_TOAST_LENGTH = 48
 };
@@ -85,6 +86,7 @@ typedef struct App {
     uint8_t eq_band;
     Player player;
     uint8_t liked[APP_MAX_TRACKS / 8];
+    uint8_t liked_albums[APP_MAX_ALBUMS / 8];
     uint16_t history[APP_HISTORY];
     int history_count;
     uint32_t now;

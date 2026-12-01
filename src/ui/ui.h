@@ -55,7 +55,8 @@ typedef enum Action {
     ACTION_PLAY_VIEW,
     ACTION_SHUFFLE_VIEW,
     ACTION_GO_ALBUMS,
-    ACTION_GO_ARTISTS
+    ACTION_GO_ARTISTS,
+    ACTION_LIKE_ALBUM
 } Action;
 
 typedef enum Setting {
@@ -120,6 +121,7 @@ typedef struct TrackList {
 View *app_view(App *app);
 bool app_has_player(const App *app);
 bool app_is_liked(const App *app, int track);
+bool app_album_liked(const App *app, int album);
 int app_current_track(const App *app);
 bool app_root_view(const View *view);
 Rect app_viewport(const App *app);

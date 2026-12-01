@@ -42,6 +42,12 @@ static void listen_again_order(const App *app, int *albums, int *count)
 {
     *count = 0;
     bool used[1024] = {false};
+    for (int album = 0; album < library_album_count() && *count < 8; album++) {
+        if (app_album_liked(app, album)) {
+            used[album] = true;
+            albums[(*count)++] = album;
+        }
+    }
     for (int index = 0; index < app->history_count && *count < 8; index++) {
         int album = library_track(app->history[index]).album;
         if (!used[album]) {
@@ -239,6 +245,26 @@ static void centered_line(Ui *ui, int y, const Font *font, const char *text, uin
     }
 }
 
+static int like_album_row(Ui *ui, int y, int album)
+{
+    enum { ROW = 36 };
+    Rect screen;
+    bool focused;
+    Rect rect = {MARGIN, y, SCREEN_W - 2 * MARGIN, ROW};
+    if (ui_item(ui, rect, -1, ITEM_ACTION, ACTION_LIKE_ALBUM, &screen, &focused)) {
+        bool liked = app_album_liked(ui->app, album);
+        if (focused) {
+            gfx_round_rect(ui->canvas, screen, 8, COLOR_ROW_FOCUS);
+        }
+        gfx_icon(ui->canvas, liked ? &ICON_FAVORITE_24 : &ICON_FAVORITE_BORDER_24, screen.x + 8,
+                 screen.y + 6, liked ? COLOR_ACCENT : COLOR_TEXT_2);
+        gfx_text(ui->canvas, &FONT_BODY, screen.x + 42, screen.y + 9,
+                 liked ? "In your liked albums" : "Add to liked albums",
+                 liked ? COLOR_TEXT : COLOR_TEXT_2, screen.w - 50);
+    }
+    return y + ROW + 6;
+}
+
 static void build_album(Ui *ui)
 {
     enum { ART = 120 };
@@ -263,6 +289,7 @@ static void build_album(Ui *ui)
              (unsigned)total_minutes(&list));
     centered_line(ui, y, &FONT_SMALL, line, COLOR_TEXT_2);
     y = play_buttons(ui, y + FONT_SMALL.line_height + 12);
+    y = like_album_row(ui, y, album);
     track_rows(ui, y, &list, true);
     bottom_padding(ui, y + list.count * NUMBERED_ROW);
 }
