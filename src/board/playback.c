@@ -741,6 +741,12 @@ void audio_stats(AudioStats *stats)
     playback_timing(&stats->gap_ms, &stats->region, &stats->decode_percent, &stats->rate,
                     &stats->bits);
     stats->card_percent = card_percent;
+    if (on_core1 && decoded_frames != 0) {
+        const volatile Core1Control *info = core1_control();
+        uint64_t audio_cycles = (uint64_t)decoded_frames * CORE1_CLOCK_MHZ * 1000000u / output_rate;
+        stats->decode_percent = (uint32_t)((uint64_t)(info->busy_cycles - info->wait_cycles) * 100u / audio_cycles);
+        stats->card_percent = (uint32_t)((uint64_t)info->wait_cycles * 100u / audio_cycles);
+    }
     stats->cpu_mhz = timing_core_mhz();
     stats->core1 = on_core1;
 }

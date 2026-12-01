@@ -9,7 +9,8 @@
 #define CORE1_DECODER_BYTES 0x4100u
 #define CORE1_CONTROL_BASE 0x0105FF00u
 #define CORE1_DECODER_MAGIC 0x31464B4Bu
-#define CORE1_PROTOCOL 1u
+#define CORE1_PROTOCOL 2u
+#define CORE1_CLOCK_MHZ 100u
 #define CORE1_VECTOR_MAGIC 7u
 #define CORE1_VECTOR_PROTOCOL 8u
 
@@ -41,4 +42,6 @@ typedef struct Core1Control {
     uint32_t read_posted;
     uint32_t read_finished;
     uint32_t read_ok;
+    uint32_t busy_cycles;
+    uint32_t wait_cycles;
 } Core1Control;
