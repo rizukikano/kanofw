@@ -49,8 +49,8 @@ int main(int argc, char **argv)
     if (image == NULL || !fat_mount(&fat, (BlockDevice){read_sectors, image})) {
         return 3;
     }
-    static uint16_t memory[160 * 160 + 8 * 104 * 104];
-    covers_set_memory(memory, sizeof memory);
+    static _Alignas(8) uint8_t memory[(160 * 160 + 8 * 104 * 104) * 2 + 40000];
+    covers_set_memory(memory, covers_memory_needed());
     static IndexTrack track_storage[INDEX_MAX_TRACKS];
     library_view_set_memory(track_storage, sizeof track_storage);
     LibraryLoad load = library_view_load(&fat, NULL, NULL);

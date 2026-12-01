@@ -6,7 +6,7 @@
 #include "fat.h"
 
 #ifndef INDEX_MAX_TRACKS
-#define INDEX_MAX_TRACKS 6000
+#define INDEX_MAX_TRACKS 5000
 #endif
 
 enum {

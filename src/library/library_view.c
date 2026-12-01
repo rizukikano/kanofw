@@ -85,6 +85,13 @@ LibraryLoad library_view_load(Fat *fat, IndexProgress progress, void *context)
     return (LibraryLoad){true, data.truncated, data.track_count};
 }
 
+uint8_t *library_view_spare(uint32_t *bytes)
+{
+    uint32_t used = (data.pool_used + 3u) & ~3u;
+    *bytes = used < NAME_POOL_BYTES ? NAME_POOL_BYTES - used : 0;
+    return (uint8_t *)name_pool + used;
+}
+
 uint32_t library_view_memory_needed(void)
 {
     return INDEX_MAX_TRACKS * sizeof(IndexTrack);

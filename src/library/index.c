@@ -268,7 +268,8 @@ static bool skipped_folder(const char *name)
 static int folder_image_rank(const char *name)
 {
     static const char *const NAMES[] = {"cover.jpg", "folder.jpg", "front.jpg", "cover.jpeg",
-                                        "folder.jpeg", "front.jpeg"};
+                                        "folder.jpeg", "front.jpeg", "cover.png",
+                                        "folder.png", "front.png"};
     for (int rank = 0; rank < (int)(sizeof NAMES / sizeof NAMES[0]); rank++) {
         if (same_text(name, NAMES[rank])) {
             return rank;

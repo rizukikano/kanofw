@@ -18,10 +18,12 @@ from test_tags import flac_file  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 TOOL = ROOT / "build" / "covers_tool.exe"
 SOURCES = ["library/covers.c", "library/library_view.c", "library/index.c", "media/tags.c",
-           "media/text.c", "media/jpeg.c", "fs/fat.c", "ui/gfx.c"]
+           "media/text.c", "media/jpeg.c", "media/png.c", "fs/fat.c", "ui/gfx.c"]
 COLORS = [(200, 30, 30), (30, 200, 30), (30, 30, 200), (200, 200, 30), (200, 30, 200),
           (30, 200, 200), (240, 240, 240), (120, 60, 20), (60, 120, 220), (220, 140, 60)]
-NO_PICTURE, PROGRESSIVE, FOLDER_ART = 10, 11, 12
+NO_PICTURE, PROGRESSIVE, FOLDER_ART, PNG_ART, PNG_FOLDER_ART = 10, 11, 12, 13, 14
+PNG_COLOR = (220, 120, 30)
+PNG_FOLDER_COLOR = (90, 40, 200)
 FOLDER_COLOR = (40, 160, 220)
 
 
@@ -41,6 +43,12 @@ def jpeg(color, size=200, **options):
     return buffer.getvalue()
 
 
+def png(color, size=300):
+    buffer = io.BytesIO()
+    Image.new("RGB", (size, size), color).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
 def song(album, picture=None):
     comments = [f"TITLE=Song of {album}", "ARTIST=Tester", f"ALBUM={album}", "TRACKNUMBER=1"]
     pictures = [(3, picture)] if picture else []
@@ -53,6 +61,8 @@ def tree():
     files["b.flac"] = song("B no picture")
     files["c.flac"] = song("C progressive", jpeg((9, 9, 9), progressive=True))
     files["D folder"] = {"d.flac": song("D folder art"), "Cover.JPG": jpeg(FOLDER_COLOR)}
+    files["e.flac"] = song("E embedded png", png(PNG_COLOR))
+    files["F folder png"] = {"f.flac": song("F folder png"), "folder.png": png(PNG_FOLDER_COLOR)}
     return files
 
 
@@ -73,7 +83,7 @@ class CoversTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         lines = result.stdout.decode().splitlines()
         self.assertEqual(lines[0], "before load: 0")
-        self.assertEqual(lines[1], "loaded 13 tracks, 13 albums")
+        self.assertEqual(lines[1], "loaded 15 tracks, 15 albums")
         return lines[2:]
 
     def assert_color(self, line, album, size, side):
@@ -113,6 +123,21 @@ class CoversTest(unittest.TestCase):
         self.assertEqual(side, 160)
         for got, wanted in zip(rgb, FOLDER_COLOR):
             self.assertLess(abs(got - wanted), 16)
+
+    def check_color_cover(self, album, color):
+        lines = self.run_steps(f"want:{album}:L", "service", f"want:{album}:L")
+        prefix, _, values = lines[2].partition(": side ")
+        self.assertEqual(prefix, f"want {album} L")
+        side, _, *rgb = values.split()
+        self.assertEqual(int(side), 160)
+        for got, wanted in zip((int(value) for value in rgb), color):
+            self.assertLess(abs(got - wanted), 9)
+
+    def test_embedded_png_cover_is_decoded(self):
+        self.check_color_cover(PNG_ART, PNG_COLOR)
+
+    def test_png_file_in_the_album_folder_is_used(self):
+        self.check_color_cover(PNG_FOLDER_ART, PNG_FOLDER_COLOR)
 
     def test_progressive_cover_falls_back_to_the_placeholder(self):
         lines = self.run_steps(f"want:{PROGRESSIVE}:L", "service", f"want:{PROGRESSIVE}:L",

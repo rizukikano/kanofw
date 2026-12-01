@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "jpeg.h"
+#include "png.h"
 #include "library.h"
 #include "library_view.h"
 #include "tags.h"
@@ -42,12 +43,15 @@ static TrackTags tags;
 
 uint32_t covers_memory_needed(void)
 {
-    return (LARGE_PIXELS + SMALL_SLOTS * SMALL_PIXELS) * sizeof(uint16_t);
+    return (LARGE_PIXELS + SMALL_SLOTS * SMALL_PIXELS) * sizeof(uint16_t) + png_memory_needed();
 }
 
 void covers_set_memory(void *memory, uint32_t bytes)
 {
     pixel_memory = bytes >= covers_memory_needed() ? memory : NULL;
+    uint32_t pixel_bytes = (LARGE_PIXELS + SMALL_SLOTS * SMALL_PIXELS) * (uint32_t)sizeof(uint16_t);
+    png_set_memory(pixel_memory != NULL ? (uint8_t *)memory + pixel_bytes : NULL,
+                   pixel_memory != NULL ? png_memory_needed() : 0);
     covers_reset();
 }
 
@@ -146,6 +150,17 @@ static bool read_file(void *context, uint32_t offset, void *buffer, uint32_t len
     return fat_read(library_view_fat(), &file, offset, buffer, length) == length;
 }
 
+static JpegResult decode_picture(const ByteSource *source, uint32_t offset, uint32_t length,
+                                 JpegOutput *output)
+{
+    if (!png_has_signature(source, offset, length)) {
+        return jpeg_decode_square(source, offset, length, output);
+    }
+    uint32_t spare_bytes;
+    uint8_t *spare = library_view_spare(&spare_bytes);
+    return png_decode_square(source, offset, length, output, spare, spare_bytes);
+}
+
 static JpegResult decode(int album, Slot *slot, bool (*keep_going)(void *context), void *context)
 {
     const LibraryIndex *index = library_view_index();
@@ -157,7 +172,7 @@ static JpegResult decode(int album, Slot *slot, bool (*keep_going)(void *context
                          context};
     JpegResult result = JPEG_UNSUPPORTED;
     if (tags_read(&source, &tags) && tags.picture_size != 0) {
-        result = jpeg_decode_square(&source, tags.picture_offset, tags.picture_size, &output);
+        result = decode_picture(&source, tags.picture_offset, tags.picture_size, &output);
     }
     const IndexAlbum *entry = &index->albums[album];
     if (result != JPEG_OK && result != JPEG_ABORTED && entry->cover_size != 0) {
@@ -165,7 +180,7 @@ static JpegResult decode(int album, Slot *slot, bool (*keep_going)(void *context
         fat_detect_contiguous(library_view_fat(), &file);
         ByteSource image = {read_file, NULL, file.size};
         output.side = 0;
-        result = jpeg_decode_square(&image, 0, file.size, &output);
+        result = decode_picture(&image, 0, file.size, &output);
     }
     slot->side = output.side;
     return result;

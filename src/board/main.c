@@ -311,6 +311,11 @@ static void load_library(void)
         lcd_fill_rect(0, 176, LCD_WIDTH, 24, 0);
         lcd_draw_text(10, 178, font_status, 0xFFFF, 0);
         lcd_draw_text(10, 200, open_save_file(), 0xFFFF, 0);
+        char names[40];
+        uint32_t spare_bytes;
+        library_view_spare(&spare_bytes);
+        text_format(names, sizeof names, "Name memory free: %u KB", (unsigned)(spare_bytes / 1024));
+        lcd_draw_text(10, 222, names, 0xFFFF, 0);
         delay_ms(1000);
     }
 }

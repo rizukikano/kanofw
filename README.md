@@ -10,7 +10,7 @@ Every line in `src/` is written for this project. Nothing is copied from Fosi's 
 | 1. Boot, display, keys, wheel | Runs on hardware (input test, `DP3_V139.IMG`) |
 | 2. UI shell in a YouTube Music style | Runs on hardware (`DP3_V140.IMG`) |
 | 2b. CPU at 200 MHz | Flashed, waiting for confirmation (`DP3_V141.IMG`) |
-| 3b. Your music in the UI: library scan (6,000 songs), CJK text from `extra.fnt` | Runs on hardware (`DP3_V147.IMG`) |
+| 3b. Your music in the UI: library scan (5,000 songs), CJK text from `extra.fnt` | Runs on hardware (`DP3_V147.IMG`) |
 | 4. FLAC playback (DMA ring, DAC) | Built; not yet run on hardware (`DP3_V153.IMG`). The DAC beep test (hold OK at power-on) runs on hardware. |
 | 3c. Album art (embedded baseline JPEG) | Built and checked on the PC; not yet run on hardware (`DP3_V148.IMG`) |
 | 3a. SD card reading + storage test | Built, not yet run on hardware (`DP3_V142.IMG`) |
@@ -18,7 +18,7 @@ Every line in `src/` is written for this project. Nothing is copied from Fosi's 
 
 The UI browses the music on the SD card. FLAC files play through the headphone jack (8-24 bit, 44.1/48/88.2/96/176.4/192 kHz); MP3 files play too (MPEG-1, 2 and 2.5 layer III; the DAC only accepts 44.1 and 48 kHz of those rates). WAV is not played yet and shows "This file can't be played yet". Seeking is approximate: it jumps by file position, then plays from the next frame. There is a short gap between tracks, and the DAC stays powered while paused.
 
-Album art comes from the picture embedded in an album's first track. If that is missing or can't be decoded, a `cover.jpg`, `folder.jpg` or `front.jpg` (or `.jpeg`, any case) in the song's folder or its parent folder is used. Baseline JPEG only: progressive JPEG and PNG show the colored placeholder. Covers are decoded on demand into a cache in the second core's RAM (one 160 px, eight 104 px) and are not saved between screens.
+Album art comes from the picture embedded in an album's first track. If that is missing or can't be decoded, a `cover.jpg`, `folder.jpg` or `front.jpg` (or `.jpeg`, any case) in the song's folder or its parent folder is used. Baseline JPEG and non-interlaced 8-bit PNG (gray, RGB, palette, with or without alpha, up to 1600 px wide) are decoded, also as `cover.png`, `folder.png` or `front.png`; progressive JPEG, interlaced and 16-bit PNG show the colored placeholder. PNG decoding borrows 32 KB from the unused end of the library name memory, so it needs that much free there (the scan screen prints "Name memory free"). Covers are decoded on demand into a cache in the second core's RAM (one 160 px, eight 104 px) and are not saved between screens.
 
 ## Controls
 
@@ -84,6 +84,7 @@ All use `zig cc` from `..\toolchains\.venv` (`pip install ziglang`).
 | `python tests\run_unit.py` (test_pcm_ring) | The audio ring: interleaving, wrap, full and underrun handling, flush, frame counting |
 | `python tests\run_unit.py` (test_save_file) | Saved state: round trip, newest copy wins, interrupted or garbled writes keep the previous copy, never writes outside the file |
 | `python tests\test_mp3.py` | MP3 decoder against mpg123 (within 2 of 65536 steps): all nine sample rates, mono, short blocks, CBR/VBR/ABR, ID3 skip, seek, truncated and corrupted files. Intensity stereo and mixed blocks are implemented but no encoder here produces them, so they are untested. |
+| `python tests\test_png.py` | PNG decoder against a numpy model of the same box filter: every colour type, all five row filters, stored/fixed/dynamic blocks, split IDAT chunks, abort, truncated and corrupted files |
 | `python tests\test_covers.py` | Cover cache: load on demand, missing and unsupported covers, abort and retry, visible covers never evicted |
 | `python tools\ui_preview.py` | Drives the real UI code through scripted key presses, saves screenshots to `build\preview\`, fails if strip rendering differs from whole-frame rendering |
 
@@ -96,7 +97,7 @@ Run them with `..\toolchains\.venv\Scripts\python.exe`.
 | Entry vector (`.data`) | `0x03004000` | 8 B |
 | `.bss` | `0x03004008` | up to `0x0304C000` |
 | Code and vectors | `0x03050000` | `0x2E000` max (standalone image only; the stock slot holds `0x29C14`) |
-| Library names (`.high_ram`) | `0x0307E000` | 128 KB (about 5,300 songs) |
+| Library names (`.high_ram`) | `0x0307E000` | 128 KB (the index holds 5,000 songs) |
 | Stack top | `0x03004000` | grows down |
 
 Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
