@@ -8,6 +8,7 @@ enum {
     MAX_PACKET_BYTES = 1 << 24,
     MAX_ELEMENTS = 64,
     MAX_ORDER = 31,
+    WINDOW_SAMPLES = 256,
     ORDER_FIRST_DIFFERENCE = 31,
     ELEMENT_SINGLE = 0,
     ELEMENT_PAIR = 1,
@@ -242,24 +243,10 @@ static void adapt(int16_t *coefs, const int32_t *recent, int32_t base, uint32_t 
     }
 }
 
-static void predict(int32_t *buffer, uint32_t count, Channel *channel, int bits)
+static void predict_window(int32_t *buffer, uint32_t count, Channel *channel, int bits)
 {
     uint32_t order = channel->order;
     uint32_t shift = channel->shift;
-    if (order == 0) {
-        return;
-    }
-    buffer[0] = extend((uint32_t)buffer[0], bits);
-    if (order == ORDER_FIRST_DIFFERENCE) {
-        for (uint32_t i = 1; i < count; i++) {
-            buffer[i] = extend((uint32_t)buffer[i] + (uint32_t)buffer[i - 1], bits);
-        }
-        return;
-    }
-    uint32_t warmup = order < count - 1 ? order : count - 1;
-    for (uint32_t i = 1; i <= warmup; i++) {
-        buffer[i] = extend((uint32_t)buffer[i] + (uint32_t)buffer[i - 1], bits);
-    }
     uint32_t rounding = shift != 0 ? 1u << (shift - 1) : 0;
     const int16_t *coefs = channel->coefs;
     for (uint32_t i = order + 1; i < count; i++) {
@@ -275,6 +262,39 @@ static void predict(int32_t *buffer, uint32_t count, Channel *channel, int bits)
         if (error != 0) {
             adapt(channel->coefs, recent, base, order, shift, error);
         }
+    }
+}
+
+static void copy_samples(int32_t *to, const int32_t *from, uint32_t count)
+{
+    for (uint32_t index = 0; index < count; index++) {
+        to[index] = from[index];
+    }
+}
+
+static void predict(int32_t *buffer, uint32_t count, Channel *channel, int bits)
+{
+    uint32_t order = channel->order;
+    if (order == 0) {
+        return;
+    }
+    buffer[0] = extend((uint32_t)buffer[0], bits);
+    if (order == ORDER_FIRST_DIFFERENCE) {
+        for (uint32_t i = 1; i < count; i++) {
+            buffer[i] = extend((uint32_t)buffer[i] + (uint32_t)buffer[i - 1], bits);
+        }
+        return;
+    }
+    uint32_t warmup = order < count - 1 ? order : count - 1;
+    for (uint32_t i = 1; i <= warmup; i++) {
+        buffer[i] = extend((uint32_t)buffer[i] + (uint32_t)buffer[i - 1], bits);
+    }
+    int32_t window[MAX_ORDER + 1 + WINDOW_SAMPLES];
+    for (uint32_t start = order + 1; start < count; start += WINDOW_SAMPLES) {
+        uint32_t chunk = count - start < WINDOW_SAMPLES ? count - start : WINDOW_SAMPLES;
+        copy_samples(window, buffer + start - order - 1, order + 1 + chunk);
+        predict_window(window, order + 1 + chunk, channel, bits);
+        copy_samples(buffer + start, window + order + 1, chunk);
     }
 }
 

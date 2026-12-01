@@ -44,7 +44,6 @@ enum {
 
 typedef struct AlacStream {
     Mp4Track track;
-    AlacDecoder decoder;
     uint32_t next_packet;
 } AlacStream;
 
@@ -76,7 +75,10 @@ static bool playing;
 static bool paused;
 static bool ended;
 static bool end_reported;
-static FlacStream flac_stream;
+static union {
+    FlacStream flac;
+    AlacDecoder alac;
+} fast_stream;
 static bool lossless_m4a;
 static bool decoding_done;
 static int pending_offset;
@@ -167,7 +169,7 @@ static int read_block(void)
         return mp3_read_block(&memory->stream.mp3, memory->left, memory->right, FLAC_MAX_BLOCK);
     }
     if (format == MEDIA_FLAC) {
-        return flac_read_block(&flac_stream, memory->left, memory->right, FLAC_MAX_BLOCK);
+        return flac_read_block(&fast_stream.flac, memory->left, memory->right, FLAC_MAX_BLOCK);
     }
     if (format == MEDIA_M4A && !lossless_m4a) {
         return aac_read_block(&memory->stream.aac, memory->left, memory->right, FLAC_MAX_BLOCK);
@@ -180,7 +182,7 @@ static int read_block(void)
             return 0;
         }
         alac->next_packet++;
-        return alac_decode_packet(&alac->decoder, offset, size, memory->left, memory->right,
+        return alac_decode_packet(&fast_stream.alac, offset, size, memory->left, memory->right,
                                   FLAC_MAX_BLOCK);
     }
     int count = wav_read_block(&memory->stream.wav, memory->left, memory->right, FLAC_MAX_BLOCK);
@@ -362,13 +364,13 @@ static bool open_m4a(uint32_t *rate)
     lossless_m4a = mp4_open(&alac->track, &source) && alac->track.codec == MP4_CODEC_ALAC;
     audio_offset = 0;
     if (lossless_m4a) {
-        if (!alac_configure(&alac->decoder, &source, alac->track.config,
+        if (!alac_configure(&fast_stream.alac, &source, alac->track.config,
                             alac->track.config_length)) {
             return false;
         }
         alac->next_packet = 0;
-        *rate = alac->decoder.sample_rate;
-        track_bits = alac->decoder.bits;
+        *rate = fast_stream.alac.sample_rate;
+        track_bits = fast_stream.alac.bits;
         duration_ms = mp4_duration_ms(&alac->track);
     } else {
         AacStream *aac = &memory->stream.aac;
@@ -391,8 +393,8 @@ static uint32_t seek_m4a(uint32_t position_ms)
     }
     AlacStream *alac = &memory->stream.alac;
     uint64_t frame = (uint64_t)position_ms * track_rate / 1000;
-    alac->next_packet = (uint32_t)(frame / alac->decoder.frame_length);
-    return (uint32_t)((uint64_t)alac->next_packet * alac->decoder.frame_length * 1000 / track_rate);
+    alac->next_packet = (uint32_t)(frame / fast_stream.alac.frame_length);
+    return (uint32_t)((uint64_t)alac->next_packet * fast_stream.alac.frame_length * 1000 / track_rate);
 }
 
 static bool open_track(int track)
@@ -408,7 +410,7 @@ static bool open_track(int track)
     uint32_t rate;
     MediaFormat kind = index_track_format(entry);
     if (kind == MEDIA_FLAC) {
-        FlacStream *flac = &flac_stream;
+        FlacStream *flac = &fast_stream.flac;
         if (!flac_open(flac, &source) || flac->channels > 2) {
             return false;
         }
@@ -560,7 +562,7 @@ void audio_seek_ms(uint32_t position_ms)
     } else if (format == MEDIA_WAV) {
         wav_seek_bytes(&memory->stream.wav, target);
     } else {
-        flac_seek_bytes(&flac_stream, target);
+        flac_seek_bytes(&fast_stream.flac, target);
     }
     fade_before_jump();
     reset_decoder_state();
