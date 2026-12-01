@@ -2,7 +2,6 @@
 #include <stdint.h>
 
 #include "app.h"
-#include "audio_test.h"
 #include "board.h"
 #include "covers.h"
 #include "extra_ram.h"
@@ -13,7 +12,6 @@
 #include "device.h"
 #include "save_file.h"
 #include "gesture.h"
-#include "input_test.h"
 #include "fat.h"
 #include "font_file.h"
 #include "format.h"
@@ -21,7 +19,6 @@
 #include "lcd.h"
 #include "library_view.h"
 #include "sdmmc.h"
-#include "storage_test.h"
 #include "timing.h"
 
 enum {
@@ -596,17 +593,6 @@ int main(void)
 {
     board_init();
     keys_init();
-    delay_ms(2);
-    Keys boot_keys = keys_poll();
-    if (boot_keys.volume_down) {
-        input_test_run();
-    }
-    if (boot_keys.ok) {
-        audio_test_run();
-    }
-    if (boot_keys.volume_up) {
-        storage_test_run();
-    }
     load_library();
     app_init(&app, millis());
     if (save_file_load(&save_file, &saved_image)) {

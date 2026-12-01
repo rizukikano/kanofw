@@ -31,9 +31,6 @@ Album art comes from the picture embedded in an album's first track. If that is 
 | VOL+ / VOL- | Volume (shown as an overlay) |
 | Power tap | Screen off / on |
 | Power hold 1.5 s | Power off |
-| Hold VOL- while powering on | Input test (raw key, ADC and wheel readout, CPU clock) |
-| Hold OK while powering on | Audio test: starts the headphone DAC and plays three quiet 441 Hz tones (volume levels 10, 18, 26); hold Power to exit |
-| Hold VOL+ while powering on | Storage test (SD card size, read speed, root folder, first song's tags; OK retries) |
 
 ## Layout
 
