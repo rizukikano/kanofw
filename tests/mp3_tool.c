@@ -29,7 +29,7 @@ static bool read_memory(void *context, uint32_t offset, void *buffer, uint32_t l
 static int32_t left[MP3_MAX_BLOCK + 64];
 static int32_t right[MP3_MAX_BLOCK + 64];
 static Mp3Stream stream;
-static Mp3Synthesis synthesis;
+static Mp3Work work;
 
 int main(int argc, char **argv)
 {
@@ -56,7 +56,7 @@ int main(int argc, char **argv)
         }
         fclose(file);
         ByteSource source = {read_memory, &memory, memory.size};
-        bool opened = mp3_open(&stream, &source, &synthesis);
+        bool opened = mp3_open(&stream, &source, &work);
         if (!fuzz) {
             printf("open=%d rate=%u channels=%u bits=%u audio=%u\n", opened, stream.sample_rate,
                    stream.channels, stream.bits, stream.audio_offset);

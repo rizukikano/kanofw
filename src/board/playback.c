@@ -24,7 +24,7 @@
 #define DMA_CONTROL_LOW_LOOPED 0x18909124u
 
 enum {
-    RING_BLOCKS = 8,
+    RING_BLOCKS = 7,
     BLOCK_WORDS = 4088,
     RING_WORDS = RING_BLOCKS * BLOCK_WORDS,
     RING_FRAMES = RING_WORDS / 2,
@@ -80,7 +80,7 @@ static bool end_reported;
 static union {
     FlacStream flac;
     AlacDecoder alac;
-    Mp3Synthesis mp3;
+    Mp3Work mp3;
 } fast_stream;
 static bool lossless_m4a;
 static bool decoding_done;

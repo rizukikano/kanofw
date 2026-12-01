@@ -34,8 +34,8 @@ typedef struct Mp3Granule {
 } Mp3Granule;
 
 typedef struct Mp3Channel {
-    int32_t lines[MP3_LINES];
-    int32_t overlap[MP3_LINES];
+    int32_t *lines;
+    int32_t *overlap;
     int32_t *synthesis;
     uint8_t long_factors[23];
     uint8_t short_factors[13][3];
@@ -45,9 +45,11 @@ typedef struct Mp3Channel {
     uint8_t slot;
 } Mp3Channel;
 
-typedef struct Mp3Synthesis {
+typedef struct Mp3Work {
     int32_t history[2][MP3_SYNTHESIS_WORDS];
-} Mp3Synthesis;
+    int32_t lines[2][MP3_LINES];
+    int32_t overlap[2][MP3_LINES];
+} Mp3Work;
 
 typedef struct Mp3Stream {
     const ByteSource *source;
@@ -69,6 +71,6 @@ typedef struct Mp3Stream {
     uint8_t reservoir[MP3_RESERVOIR_BYTES + MP3_RESERVOIR_PADDING];
 } Mp3Stream;
 
-bool mp3_open(Mp3Stream *stream, const ByteSource *source, Mp3Synthesis *synthesis);
+bool mp3_open(Mp3Stream *stream, const ByteSource *source, Mp3Work *work);
 void mp3_seek_bytes(Mp3Stream *stream, uint32_t offset);
 int mp3_read_block(Mp3Stream *stream, int32_t *left, int32_t *right, int capacity);
