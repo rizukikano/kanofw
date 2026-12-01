@@ -55,11 +55,16 @@ Regenerate fonts and icons after changing `tools/make_fonts.py`: `..\toolchains\
 ## Install
 
 1. Install the Rockchip driver (`reference\restore-tool\drivers\DriverAssistant_v5.14\DriverInstall.exe`).
-2. Enter recovery: unplug USB, hold VOL+, VOL- and OK, plug in USB, release after 3-5 s. Screen stays black.
-3. `python reference\restore-tool\restore-stock.py kanofw\out\DP3_V140.IMG`
+2. Run `python tools\flasher.py` from `kanofw/` (Windows). A window opens with the newest image in
+   `out/` already chosen; press **Flash**.
+3. Enter recovery: unplug USB, hold VOL+, VOL- and OK, plug in USB, release after 3-5 s. Screen
+   stays black, and flashing starts by itself: both slots are written, read back and compared, then
+   the player is restarted. A mismatch stops before the restart.
 4. Unplug, press the reset pinhole, press Power.
 
-Go back to stock with the same steps and no argument.
+Without a window: `python tools\flasher.py --cli out\DP3_V189_standalone.IMG`. The flasher only
+accepts DAP Neo images (1,048,580 bytes, `Rockchip`/`RKnanoFW` header). Go back to stock with
+`python reference\restore-tool\restore-stock.py` and no argument.
 
 ## SD card
 
@@ -82,6 +87,7 @@ All use `zig cc` from `..\toolchains\.venv` (`pip install ziglang`).
 | `python tests\run_unit.py` (test_save_file) | Saved state: round trip, newest copy wins, interrupted or garbled writes keep the previous copy, never writes outside the file |
 | `python tests\test_alac.py`, `tests\test_m4a.py` | Apple Lossless: packets and whole `.m4a` files against ffmpeg, bit for bit (16/24-bit, mono/stereo, 44.1-96 kHz, index before or after the audio, start at any packet, real files, damaged packets) |
 | `python tests\test_aac.py` | AAC-LC decoder against ffmpeg (within 1 of 65536 steps): 8 sample rates, mono/stereo, 24-320 kbit/s, M/S, intensity, TNS, noise substitution, every codebook and window type, 14 MP4 layouts, seek, real files, ~450 damaged files |
+| `python tests\test_flasher.py` | Flasher against a simulated player: both slots written and read back, Rockusb command layout, a read-back mismatch or refused write stops before the restart, wrong files refused |
 | `python tests\test_wav.py` | WAV reader against libsndfile, sample for sample: 8/16/24/32-bit, mono and stereo, the extensible header, extra chunks, seek, float and ADPCM refused, 200 damaged files |
 | `python tests\test_mp3.py` | MP3 decoder against mpg123 (within 2 of 65536 steps): all nine sample rates, mono, short blocks, CBR/VBR/ABR, ID3 skip, seek, truncated and corrupted files. Intensity stereo and mixed blocks are implemented but no encoder here produces them, so they are untested. |
 | `python tests\test_png.py` | PNG decoder against a numpy model of the same box filter: every colour type, all five row filters, stored/fixed/dynamic blocks, split IDAT chunks, abort, truncated and corrupted files |
