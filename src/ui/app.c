@@ -716,6 +716,8 @@ static void activate(App *app, const Item *item)
             }
             app->stopwatch_start = app->now;
             app->stopwatch_running = !app->stopwatch_running;
+        } else if (item->value == SETTING_CORE1_TEST) {
+            device_core1_test(app->core1_text, sizeof app->core1_text);
         } else if (item->value == SETTING_STOPWATCH_RESET) {
             app->stopwatch_running = false;
             app->stopwatch_elapsed = 0;

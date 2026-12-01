@@ -170,7 +170,7 @@ Settings → **Diagnostics and stopwatch**. The stopwatch starts and stops with 
 and resets with the row under it. Below it: uptime, battery voltage, name memory left and firmware
 version, then the audio path: output format, decode load (time spent decoding as a share of the
 audio played), the longest gap between service calls since the screen opened and the part of the
-program that caused it, and buffer / FIFO dropouts.
+program that caused it, and buffer / FIFO dropouts. The **Core 1** row starts a tiny test program on the second CPU core, measures how fast it counts for 0.1 s, stops it again and shows the result ("Runs, N M loops/s", or why it failed); this is the first step towards decoding on that core.
 
 ## Playlists
 

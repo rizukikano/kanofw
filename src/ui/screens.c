@@ -709,6 +709,9 @@ static void build_diagnostics(Ui *ui)
     text_format(text, sizeof text, "kanofw V%u", (unsigned)FIRMWARE_VERSION);
     info_row(ui, y, "Firmware", text);
     y += INFO_ROW + 8;
+    wireless_row(ui, y, SETTING_CORE1_TEST, "Core 1",
+                 app->core1_text[0] != '\0' ? app->core1_text : "Tap to run", COLOR_TEXT_2);
+    y += WIRELESS_ROW + 8;
     ui_section(ui, y, "Audio");
     y += SECTION_GAP;
     const AudioStats *audio = &app->diagnostics;

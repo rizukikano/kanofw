@@ -168,17 +168,18 @@ class CoversTest(unittest.TestCase):
         self.assertEqual(lines[4], "service: 1")
         self.assert_color(lines[5], 3, "S", 104)
 
-    def test_visible_covers_are_never_evicted_for_a_ninth(self):
+    def test_visible_covers_are_never_evicted_for_one_more(self):
+        slots = 7
         steps = []
-        for album in range(8):
+        for album in range(slots):
             steps += [f"want:{album}:S", "service"]
-        steps += ["frame"] + [f"want:{album}:S" for album in range(9)] + ["frame", "service"]
-        steps += [f"want:{album}:S" for album in range(9)]
+        steps += ["frame"] + [f"want:{album}:S" for album in range(slots + 1)] + ["frame", "service"]
+        steps += [f"want:{album}:S" for album in range(slots + 1)]
         lines = self.run_steps(*steps)
-        final = lines[-9:]
-        for album in range(8):
+        final = lines[-(slots + 1):]
+        for album in range(slots):
             self.assert_color(final[album], album, "S", 104)
-        self.assertEqual(final[8], "want 8 S: none")
+        self.assertEqual(final[slots], f"want {slots} S: none")
 
     def test_cover_not_drawn_for_two_frames_gives_its_slot_to_a_new_one(self):
         steps = []

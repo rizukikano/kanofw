@@ -118,6 +118,7 @@ typedef struct App {
     uint32_t stopwatch_start;
     uint32_t stopwatch_elapsed;
     uint32_t diagnostics_at;
+    char core1_text[32];
     AudioStats diagnostics;
     uint32_t gap_worst_ms;
     const char *gap_worst_region;

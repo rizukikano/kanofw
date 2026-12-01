@@ -3,6 +3,7 @@
 
 #include "app.h"
 #include "board.h"
+#include "core1_shared.h"
 #include "covers.h"
 #include "extra_ram.h"
 #include "playback.h"
@@ -343,12 +344,13 @@ static void load_library(void)
     lcd_draw_text(66, 120, "Loading music...", 0xFFFF, 0);
     lcd_backlight(true);
     if (extra_ram_enable()) {
+        uintptr_t base = EXTRA_RAM_BASE + CORE1_AREA_BYTES;
         uint32_t cover_bytes = covers_memory_needed();
-        covers_set_memory((void *)(uintptr_t)EXTRA_RAM_BASE, cover_bytes);
-        library_view_set_scratch((void *)(uintptr_t)EXTRA_RAM_BASE, cover_bytes);
+        covers_set_memory((void *)base, cover_bytes);
+        library_view_set_scratch((void *)base, cover_bytes);
         uint32_t audio_bytes = (playback_memory_needed() + 3u) & ~3u;
-        uint32_t used = cover_bytes + audio_bytes;
-        playback_set_memory((void *)(uintptr_t)(EXTRA_RAM_BASE + cover_bytes), audio_bytes);
+        uint32_t used = CORE1_AREA_BYTES + cover_bytes + audio_bytes;
+        playback_set_memory((void *)(base + cover_bytes), audio_bytes);
         library_view_set_memory((void *)(uintptr_t)(EXTRA_RAM_BASE + used),
                                 used < EXTRA_RAM_BYTES ? EXTRA_RAM_BYTES - used : 0);
     }

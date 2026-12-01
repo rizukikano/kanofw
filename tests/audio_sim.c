@@ -57,6 +57,17 @@ BatteryState device_battery(void)
                           .millivolts = 3940};
 }
 
+void device_core1_test(char *text, int capacity)
+{
+    const char *result = "Runs, 33.3 M loops/s";
+    for (int index = 0; index < capacity; index++) {
+        text[index] = result[index];
+        if (result[index] == 0) {
+            break;
+        }
+    }
+}
+
 void device_set_brightness(int level)
 {
     (void)level;
