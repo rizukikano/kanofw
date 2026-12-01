@@ -612,6 +612,78 @@ static int power_rows(Ui *ui, int y)
     return y + WIRELESS_ROW + 8;
 }
 
+static void time_text(char *text, size_t capacity, uint32_t milliseconds, bool tenths)
+{
+    uint32_t seconds = milliseconds / 1000;
+    if (tenths) {
+        text_format(text, capacity, "%u:%02u.%u", (unsigned)(seconds / 60), (unsigned)(seconds % 60),
+                    (unsigned)(milliseconds % 1000 / 100));
+    } else if (seconds >= 3600) {
+        text_format(text, capacity, "%u:%02u:%02u", (unsigned)(seconds / 3600),
+                    (unsigned)(seconds / 60 % 60), (unsigned)(seconds % 60));
+    } else {
+        text_format(text, capacity, "%u:%02u", (unsigned)(seconds / 60), (unsigned)(seconds % 60));
+    }
+}
+
+static void build_diagnostics(Ui *ui)
+{
+    const App *app = ui->app;
+    int y = 6;
+    Rect screen;
+    if (ui_deco(ui, (Rect){MARGIN, y, SCREEN_W - 2 * MARGIN, FONT_DISPLAY.line_height}, -1,
+                &screen)) {
+        gfx_text(ui->canvas, &FONT_DISPLAY, screen.x, screen.y, "Diagnostics", COLOR_TEXT,
+                 screen.w);
+    }
+    y += FONT_DISPLAY.line_height + 8;
+    ui_section(ui, y, "Stopwatch");
+    y += SECTION_GAP;
+    char text[40];
+    time_text(text, sizeof text, app_stopwatch_ms(app), true);
+    wireless_row(ui, y, SETTING_STOPWATCH_TOGGLE, app->stopwatch_running ? "Stop" : "Start", text,
+                 app->stopwatch_running ? COLOR_ACCENT : COLOR_TEXT);
+    y += WIRELESS_ROW;
+    wireless_row(ui, y, SETTING_STOPWATCH_RESET, "Reset", "", COLOR_TEXT_2);
+    y += WIRELESS_ROW + 8;
+    ui_section(ui, y, "System");
+    y += SECTION_GAP;
+    time_text(text, sizeof text, app->now, false);
+    info_row(ui, y, "Uptime", text);
+    y += INFO_ROW;
+    BatteryState battery = device_battery();
+    text_format(text, sizeof text, "%u mV", (unsigned)battery.millivolts);
+    info_row(ui, y, "Battery", text);
+    y += INFO_ROW;
+    text_format(text, sizeof text, "%u KB free", (unsigned)(library_name_memory_free() / 1024));
+    info_row(ui, y, "Name memory", text);
+    y += INFO_ROW;
+    text_format(text, sizeof text, "kanofw V%u", (unsigned)FIRMWARE_VERSION);
+    info_row(ui, y, "Firmware", text);
+    y += INFO_ROW + 8;
+    ui_section(ui, y, "Audio");
+    y += SECTION_GAP;
+    const AudioStats *audio = &app->diagnostics;
+    if (audio->rate != 0) {
+        text_format(text, sizeof text, "%u Hz, %u-bit", (unsigned)audio->rate, (unsigned)audio->bits);
+    } else {
+        text_format(text, sizeof text, "Idle");
+    }
+    info_row(ui, y, "Output", text);
+    y += INFO_ROW;
+    text_format(text, sizeof text, "%u%%", (unsigned)audio->decode_percent);
+    info_row(ui, y, "Decode load", text);
+    y += INFO_ROW;
+    text_format(text, sizeof text, "%u ms (%s)", (unsigned)app->gap_worst_ms,
+                app->gap_worst_region != NULL ? app->gap_worst_region : "-");
+    info_row(ui, y, "Longest gap", text);
+    y += INFO_ROW;
+    text_format(text, sizeof text, "%u / %u", (unsigned)audio->buffer_dropouts,
+                (unsigned)audio->fifo_dropouts);
+    info_row(ui, y, "Dropouts", text);
+    bottom_padding(ui, y + INFO_ROW + 8);
+}
+
 static void build_settings(Ui *ui)
 {
     int y = 8;
@@ -637,6 +709,8 @@ static void build_settings(Ui *ui)
     y += WIRELESS_ROW + 6;
     wireless_row(ui, y, SETTING_START_SCREEN, "Open on", START_NAMES[ui->app->start_screen],
                  COLOR_TEXT);
+    y += WIRELESS_ROW + 6;
+    wireless_row(ui, y, SETTING_DIAGNOSTICS_OPEN, "Diagnostics and stopwatch", "", COLOR_TEXT_2);
     y += WIRELESS_ROW + 8;
     y = power_rows(ui, y);
     ui_section(ui, y, "Battery");
@@ -707,6 +781,9 @@ void screen_build(Ui *ui)
         break;
     case VIEW_EQ:
         build_eq(ui);
+        break;
+    case VIEW_DIAGNOSTICS:
+        build_diagnostics(ui);
         break;
     default:
         break;

@@ -136,6 +136,8 @@ const char *app_view_title(const App *app, const View *view)
         return "Bluetooth";
     case VIEW_EQ:
         return "Equalizer";
+    case VIEW_DIAGNOSTICS:
+        return "Diagnostics";
     case VIEW_TRACKS:
         switch (view->arg & 0xF) {
         case SOURCE_LIKED:
@@ -659,6 +661,20 @@ static void activate(App *app, const Item *item)
             app->sleep_timer = next_choice(app, POWER_SLEEP_TIMER, app->sleep_timer);
             app->sleep_deadline = app->now + power_choice_ms(POWER_SLEEP_TIMER, app->sleep_timer);
             app->sleep_minutes = 0;
+        } else if (item->value == SETTING_DIAGNOSTICS_OPEN) {
+            push_view(app, VIEW_DIAGNOSTICS, 0);
+            app->gap_worst_ms = 0;
+            app->gap_worst_region = "-";
+            app->diagnostics_at = app->now - DIAGNOSTICS_REFRESH_MS;
+        } else if (item->value == SETTING_STOPWATCH_TOGGLE) {
+            if (app->stopwatch_running) {
+                app->stopwatch_elapsed += app->now - app->stopwatch_start;
+            }
+            app->stopwatch_start = app->now;
+            app->stopwatch_running = !app->stopwatch_running;
+        } else if (item->value == SETTING_STOPWATCH_RESET) {
+            app->stopwatch_running = false;
+            app->stopwatch_elapsed = 0;
         } else if (item->value == SETTING_REPLAY_GAIN) {
             app->replay_mode = (uint8_t)((app->replay_mode + 1) % REPLAY_MODES);
             audio_set_replay_mode(app->replay_mode);
@@ -1007,6 +1023,11 @@ void app_set_playing(App *app, bool playing)
     }
 }
 
+uint32_t app_stopwatch_ms(const App *app)
+{
+    return app->stopwatch_elapsed + (app->stopwatch_running ? app->now - app->stopwatch_start : 0);
+}
+
 void app_notify(App *app, const char *text)
 {
     show_toast(app, text);
@@ -1248,6 +1269,16 @@ void app_tick(App *app, uint32_t now_ms)
             app->sleep_minutes = minutes;
             app->dirty = true;
         }
+    }
+    if (app_view(app)->kind == VIEW_DIAGNOSTICS &&
+        now_ms - app->diagnostics_at >= DIAGNOSTICS_REFRESH_MS) {
+        app->diagnostics_at = now_ms;
+        audio_stats(&app->diagnostics);
+        if (app->diagnostics.gap_ms > app->gap_worst_ms) {
+            app->gap_worst_ms = app->diagnostics.gap_ms;
+            app->gap_worst_region = app->diagnostics.region;
+        }
+        app->dirty = true;
     }
     uint32_t signature = wireless_signature();
     if (signature != app->wireless_seen) {

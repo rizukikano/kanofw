@@ -637,6 +637,13 @@ void playback_timing(uint32_t *gap_ms, const char **region, uint32_t *decode_per
     worst_gap_ms = 0;
 }
 
+void audio_stats(AudioStats *stats)
+{
+    playback_dropouts(&stats->buffer_dropouts, &stats->fifo_dropouts);
+    playback_timing(&stats->gap_ms, &stats->region, &stats->decode_percent, &stats->rate,
+                    &stats->bits);
+}
+
 void audio_set_replay_mode(int mode)
 {
     replay_mode = mode;

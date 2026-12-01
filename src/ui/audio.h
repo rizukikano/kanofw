@@ -5,6 +5,17 @@
 
 #include "eq_tables.h"
 
+typedef struct AudioStats {
+    uint32_t buffer_dropouts;
+    uint32_t fifo_dropouts;
+    uint32_t gap_ms;
+    const char *region;
+    uint32_t decode_percent;
+    uint32_t rate;
+    uint32_t bits;
+} AudioStats;
+
+void audio_stats(AudioStats *stats);
 bool audio_play_track(int track, uint32_t start_ms);
 void audio_set_paused(bool paused);
 void audio_seek_ms(uint32_t position_ms);

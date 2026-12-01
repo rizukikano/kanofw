@@ -161,6 +161,14 @@ album value; each falls back to the other when only one is present, and songs wi
 unchanged. Boosts are capped at +3 dB, because the peak tags are not read and a larger boost could
 clip; cuts go down to -24 dB.
 
+## Diagnostics and stopwatch
+
+Settings → **Diagnostics and stopwatch**. The stopwatch starts and stops with a tap on its top row
+and resets with the row under it. Below it: uptime, battery voltage, name memory left and firmware
+version, then the audio path: output format, decode load (time spent decoding as a share of the
+audio played), the longest gap between service calls since the screen opened and the part of the
+program that caused it, and buffer / FIFO dropouts.
+
 ## Gapless playback
 
 When a song ends, the next one is decoded straight into the same audio buffer, so albums play

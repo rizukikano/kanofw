@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "audio.h"
 #include "gfx.h"
 #include "power_policy.h"
 #include "replay_gain.h"
@@ -44,6 +45,7 @@ typedef enum ViewKind {
     VIEW_SETTINGS,
     VIEW_BLUETOOTH,
     VIEW_EQ,
+    VIEW_DIAGNOSTICS,
     VIEW_PLAYER
 } ViewKind;
 
@@ -110,6 +112,13 @@ typedef struct App {
     uint8_t sleep_minutes;
     uint8_t accent;
     uint8_t start_screen;
+    bool stopwatch_running;
+    uint32_t stopwatch_start;
+    uint32_t stopwatch_elapsed;
+    uint32_t diagnostics_at;
+    AudioStats diagnostics;
+    uint32_t gap_worst_ms;
+    const char *gap_worst_region;
     uint8_t replay_mode;
     uint32_t sleep_deadline;
     int8_t unlock_steps;
