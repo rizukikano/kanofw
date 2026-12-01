@@ -764,6 +764,12 @@ static void build_settings(Ui *ui)
     wireless_row(ui, y, SETTING_GAIN, "Headphone gain", ui->app->high_gain ? "High" : "Low",
                  ui->app->high_gain ? COLOR_TEXT : COLOR_TEXT_2);
     y += WIRELESS_ROW + 6;
+    wireless_row(ui, y, SETTING_SWAP_OK, "OK double press",
+                 ui->app->swap_ok ? "Now Playing" : "Back", COLOR_TEXT);
+    y += WIRELESS_ROW + 6;
+    wireless_row(ui, y, SETTING_HOLD_SKIPS, "Hold volume keys",
+                 ui->app->hold_skips ? "Skip song" : "Volume", COLOR_TEXT);
+    y += WIRELESS_ROW + 6;
     wireless_row(ui, y, SETTING_START_SCREEN, "Open on", START_NAMES[ui->app->start_screen],
                  COLOR_TEXT);
     y += WIRELESS_ROW + 6;

@@ -32,6 +32,14 @@ Album art comes from the picture embedded in an album's first track. If that is 
 | Power tap | Screen off / on |
 | Power hold 1.5 s | Power off |
 
+Two rows in Settings change the keys. **OK double press**: Back (the default) or Now Playing, which
+swaps the double press and the hold. **Hold volume keys**: Volume (the default; holding repeats the
+step) or Skip song, where holding VOL+ for 0.4 s plays the next song, holding VOL- the previous one,
+and a short press changes the volume when the key is released. Skipping also works with the screen
+off or locked.
+
+At power-on the name "kanofw" fades in for about 0.7 s before the library loads.
+
 ## Layout
 
 | Path | Contents | Runs on |

@@ -71,10 +71,8 @@ static void push_gesture(Gesture gesture)
 {
     if (gesture == GESTURE_TAP) {
         push_event(APP_KEY_SELECT, 0);
-    } else if (gesture == GESTURE_DOUBLE) {
-        push_event(APP_KEY_BACK, 0);
-    } else if (gesture == GESTURE_HOLD) {
-        push_event(APP_KEY_HOLD, 0);
+    } else if (gesture == GESTURE_DOUBLE || gesture == GESTURE_HOLD) {
+        push_event((gesture == GESTURE_DOUBLE) != app.swap_ok ? APP_KEY_BACK : APP_KEY_HOLD, 0);
     }
 }
 
@@ -195,18 +193,21 @@ static void track_power(bool down, uint32_t now)
     }
 }
 
+static void push_volume_key(VolumeKey key, int direction)
+{
+    if (key != VOLUME_KEY_NONE) {
+        push_event(key == VOLUME_KEY_SKIP ? APP_KEY_SKIP : APP_KEY_VOLUME, direction);
+    }
+}
+
 static void poll_input(void)
 {
     uint32_t now = millis();
     Keys keys = keys_poll();
     wheel_steps += keys_take_wheel_steps();
     push_gesture(button_gesture_update(&ok_button, keys.ok, now));
-    if (repeat_button_update(&volume_up, keys.volume_up, now)) {
-        push_event(APP_KEY_VOLUME, 1);
-    }
-    if (repeat_button_update(&volume_down, keys.volume_down, now)) {
-        push_event(APP_KEY_VOLUME, -1);
-    }
+    push_volume_key(volume_key_update(&volume_up, keys.volume_up, now, app.hold_skips), 1);
+    push_volume_key(volume_key_update(&volume_down, keys.volume_down, now, app.hold_skips), -1);
     track_power(keys.power, now);
     power_service();
     wireless_service();
@@ -599,6 +600,19 @@ static void watch_power(uint32_t now)
     }
 }
 
+static void show_boot_name(void)
+{
+    enum { STEPS = 16, STEP_MS = 30, HOLD_MS = 250 };
+    lcd_fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, 0);
+    lcd_backlight(true);
+    for (uint32_t step = 1; step <= STEPS; step++) {
+        uint32_t level = step * 31u / STEPS;
+        lcd_draw_text(100, 150, "kanofw", (uint16_t)(level << 11 | level << 6 | level), 0);
+        delay_ms(STEP_MS);
+    }
+    delay_ms(HOLD_MS);
+}
+
 static void rescan_card(void)
 {
     save_state();
@@ -611,6 +625,7 @@ int main(void)
 {
     board_init();
     keys_init();
+    show_boot_name();
     start_app();
     render_frame();
     lcd_backlight(true);

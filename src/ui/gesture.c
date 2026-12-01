@@ -74,3 +74,22 @@ int repeat_button_update(RepeatButton *button, bool raw_down, uint32_t now_ms)
     }
     return 0;
 }
+
+VolumeKey volume_key_update(RepeatButton *button, bool raw_down, uint32_t now_ms, bool hold_skips)
+{
+    bool was_down = button->down;
+    int fired = repeat_button_update(button, raw_down, now_ms);
+    if (!hold_skips) {
+        return fired != 0 ? VOLUME_KEY_STEP : VOLUME_KEY_NONE;
+    }
+    if (!button->down) {
+        bool tapped = was_down && !button->held;
+        button->held = false;
+        return tapped ? VOLUME_KEY_STEP : VOLUME_KEY_NONE;
+    }
+    if (fired != 0 && was_down && !button->held) {
+        button->held = true;
+        return VOLUME_KEY_SKIP;
+    }
+    return VOLUME_KEY_NONE;
+}

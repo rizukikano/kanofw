@@ -33,7 +33,8 @@ typedef enum AppKey {
     APP_KEY_SELECT,
     APP_KEY_BACK,
     APP_KEY_HOLD,
-    APP_KEY_VOLUME
+    APP_KEY_VOLUME,
+    APP_KEY_SKIP
 } AppKey;
 
 typedef enum ViewKind {
@@ -124,6 +125,8 @@ typedef struct App {
     const char *gap_worst_region;
     uint8_t replay_mode;
     uint8_t high_gain;
+    bool swap_ok;
+    bool hold_skips;
     uint32_t sleep_deadline;
     int8_t unlock_steps;
     bool letter_mode;

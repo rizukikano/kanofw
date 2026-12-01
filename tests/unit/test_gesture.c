@@ -115,6 +115,38 @@ static void repeat_button_fires_once_then_repeats_while_held(void)
     CHECK_EQ(fired, 5);
 }
 
+static void volume_key_taps_step_and_holds_skip_once(void)
+{
+    RepeatButton button = {0};
+    uint32_t now = 0;
+    int steps = 0;
+    int skips = 0;
+    for (; now < 100; now += 5) {
+        VolumeKey key = volume_key_update(&button, true, now, true);
+        steps += key == VOLUME_KEY_STEP;
+        skips += key == VOLUME_KEY_SKIP;
+    }
+    CHECK(steps == 0 && skips == 0);
+    for (; now < 200; now += 5) {
+        steps += volume_key_update(&button, false, now, true) == VOLUME_KEY_STEP;
+    }
+    CHECK(steps == 1);
+    for (; now < 1500; now += 5) {
+        VolumeKey key = volume_key_update(&button, true, now, true);
+        steps += key == VOLUME_KEY_STEP;
+        skips += key == VOLUME_KEY_SKIP;
+    }
+    for (; now < 1600; now += 5) {
+        steps += volume_key_update(&button, false, now, true) == VOLUME_KEY_STEP;
+    }
+    CHECK(steps == 1 && skips == 1);
+    int plain = 0;
+    for (; now < 2300; now += 5) {
+        plain += volume_key_update(&button, true, now, false) == VOLUME_KEY_STEP;
+    }
+    CHECK(plain > 2);
+}
+
 int main(void)
 {
     short_press_is_one_tap_after_the_double_window();
@@ -124,5 +156,6 @@ int main(void)
     contact_bounce_shorter_than_debounce_is_ignored();
     bouncy_press_still_counts_as_one_tap();
     repeat_button_fires_once_then_repeats_while_held();
+    volume_key_taps_step_and_holds_skip_once();
     return check_report();
 }

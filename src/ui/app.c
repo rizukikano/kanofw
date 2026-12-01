@@ -725,6 +725,12 @@ static void activate(App *app, const Item *item)
             app->replay_mode = (uint8_t)((app->replay_mode + 1) % REPLAY_MODES);
             audio_set_replay_mode(app->replay_mode);
             app->save_wanted = true;
+        } else if (item->value == SETTING_SWAP_OK) {
+            app->swap_ok = !app->swap_ok;
+            app->save_wanted = true;
+        } else if (item->value == SETTING_HOLD_SKIPS) {
+            app->hold_skips = !app->hold_skips;
+            app->save_wanted = true;
         } else if (item->value == SETTING_GAIN) {
             app->high_gain = !app->high_gain;
             audio_set_high_gain(app->high_gain);
@@ -1002,7 +1008,7 @@ static void scroll_to_unlock(App *app, int steps)
 
 static bool locked_key(App *app, AppKey key, int amount)
 {
-    if (!app->locked || key == APP_KEY_VOLUME) {
+    if (!app->locked || key == APP_KEY_VOLUME || key == APP_KEY_SKIP) {
         return false;
     }
     if (key == APP_KEY_WHEEL) {
@@ -1033,6 +1039,11 @@ void app_key(App *app, AppKey key, int amount)
         break;
     case APP_KEY_HOLD:
         on_hold(app);
+        break;
+    case APP_KEY_SKIP:
+        if (app_has_player(app)) {
+            do_control(app, amount > 0 ? CONTROL_NEXT : CONTROL_PREVIOUS);
+        }
         break;
     case APP_KEY_VOLUME:
         app->player.volume = (uint8_t)clamp(app->player.volume + amount, 0, APP_VOLUME_MAX);
@@ -1113,6 +1124,7 @@ void app_export(const App *app, SavedImage *image)
     image->start_screen = app->start_screen;
     image->replay_mode = app->replay_mode;
     image->high_gain = app->high_gain;
+    image->buttons = (uint8_t)(app->swap_ok | app->hold_skips << 1);
     image->screen_timeout = app->screen_timeout;
     image->auto_off = app->auto_off;
     image->pause_on_unplug = app->pause_on_unplug ? 1 : 0;
@@ -1196,6 +1208,8 @@ void app_import(App *app, const SavedImage *image)
         app->replay_mode = image->replay_mode < REPLAY_MODES ? image->replay_mode : 0;
         audio_set_replay_mode(app->replay_mode);
         app->high_gain = image->high_gain == 1;
+        app->swap_ok = (image->buttons & 1) != 0;
+        app->hold_skips = (image->buttons & 2) != 0;
         audio_set_high_gain(app->high_gain);
     }
     memcpy(app->eq_slots, image->presets, sizeof app->eq_slots);
