@@ -77,6 +77,12 @@ uint32_t millis(void)
     return elapsed_ms;
 }
 
+uint32_t micros(void)
+{
+    uint32_t milliseconds = millis();
+    return milliseconds * US_PER_MS + pending_ticks / ticks_per_us;
+}
+
 void delay_us(uint32_t microseconds)
 {
     uint32_t remaining = microseconds * ticks_per_us;

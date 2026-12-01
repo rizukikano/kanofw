@@ -88,7 +88,9 @@ static uint32_t last_service_ms;
 static uint8_t track_bits;
 static uint32_t worst_gap_ms;
 static const char *worst_region;
-static uint32_t decode_ms;
+static uint32_t decode_us;
+static uint32_t card_us;
+static uint32_t card_percent;
 static uint32_t decoded_frames;
 static Eq eq;
 static EqSettings eq_settings;
@@ -131,7 +133,10 @@ static uint32_t read_frame(void)
 static bool file_read(void *context, uint32_t offset, void *buffer, uint32_t length)
 {
     (void)context;
-    return fat_read(library_view_fat(), &file, offset, buffer, length) == length;
+    uint32_t started = micros();
+    bool read = fat_read(library_view_fat(), &file, offset, buffer, length) == length;
+    card_us += micros() - started;
+    return read;
 }
 
 static void build_dma_items(void)
@@ -201,7 +206,7 @@ static void apply_replay(int32_t *left, int32_t *right, int count)
 static void decode_into_ring(void)
 {
     if (pending_count == 0) {
-        uint32_t started = millis();
+        uint32_t started = micros();
         int count = read_block();
         if (count <= 0) {
             decoding_done = true;
@@ -216,7 +221,7 @@ static void decode_into_ring(void)
         }
         pending_offset = 0;
         pending_count = count;
-        decode_ms += millis() - started;
+        decode_us += micros() - started;
         decoded_frames += (uint32_t)count;
     }
     uint32_t wrote = pcm_ring_write(&ring, memory->left + pending_offset,
@@ -512,7 +517,8 @@ bool audio_play_track(int track, uint32_t start_ms)
     playing = true;
     last_service_ms = millis();
     worst_gap_ms = 0;
-    decode_ms = 0;
+    decode_us = 0;
+    card_us = 0;
     decoded_frames = 0;
     if (!bluetooth_active) {
         ramp_volume(target_volume);
@@ -632,8 +638,9 @@ void playback_timing(uint32_t *gap_ms, const char **region, uint32_t *decode_per
     *bits = track_bits;
     *gap_ms = worst_gap_ms;
     *region = worst_region != NULL ? worst_region : "-";
-    uint32_t audio_ms = output_rate != 0 ? (uint32_t)((uint64_t)decoded_frames * 1000 / output_rate) : 0;
-    *decode_percent = audio_ms != 0 ? decode_ms * 100 / audio_ms : 0;
+    uint64_t audio_us = output_rate != 0 ? (uint64_t)decoded_frames * 1000000u / output_rate : 0;
+    *decode_percent = audio_us != 0 ? (uint32_t)((uint64_t)decode_us * 100u / audio_us) : 0;
+    card_percent = audio_us != 0 ? (uint32_t)((uint64_t)card_us * 100u / audio_us) : 0;
     worst_gap_ms = 0;
 }
 
@@ -642,6 +649,8 @@ void audio_stats(AudioStats *stats)
     playback_dropouts(&stats->buffer_dropouts, &stats->fifo_dropouts);
     playback_timing(&stats->gap_ms, &stats->region, &stats->decode_percent, &stats->rate,
                     &stats->bits);
+    stats->card_percent = card_percent;
+    stats->cpu_mhz = timing_core_mhz();
 }
 
 void audio_set_replay_mode(int mode)

@@ -11,6 +11,8 @@ typedef struct AudioStats {
     uint32_t gap_ms;
     const char *region;
     uint32_t decode_percent;
+    uint32_t card_percent;
+    uint32_t cpu_mhz;
     uint32_t rate;
     uint32_t bits;
 } AudioStats;

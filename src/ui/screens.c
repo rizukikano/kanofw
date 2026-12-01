@@ -722,8 +722,12 @@ static void build_diagnostics(Ui *ui)
     }
     info_row(ui, y, "Output", text);
     y += INFO_ROW;
-    text_format(text, sizeof text, "%u%%", (unsigned)audio->decode_percent);
+    text_format(text, sizeof text, "%u%% (card %u%%)", (unsigned)audio->decode_percent,
+                (unsigned)audio->card_percent);
     info_row(ui, y, "Decode load", text);
+    y += INFO_ROW;
+    text_format(text, sizeof text, "%u MHz", (unsigned)audio->cpu_mhz);
+    info_row(ui, y, "CPU", text);
     y += INFO_ROW;
     text_format(text, sizeof text, "%u ms (%s)", (unsigned)app->gap_worst_ms,
                 app->gap_worst_region != NULL ? app->gap_worst_region : "-");
