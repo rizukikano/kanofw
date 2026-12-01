@@ -60,8 +60,10 @@ Core1Probe core1_probe(uint32_t *loops_per_second)
     hold();
     step("Core 1: 2 copy program");
     for (uint32_t offset = 0; offset < CORE1_IMAGE_BYTES; offset += WORD_BYTES) {
-        REG(EXTRA_RAM_BASE + offset) = CORE1_IMAGE[offset / WORD_BYTES];
+        REG(CORE1_CODE_BASE + offset) = CORE1_IMAGE[offset / WORD_BYTES];
     }
+    REG(EXTRA_RAM_BASE) = CORE1_IMAGE[0];
+    REG(EXTRA_RAM_BASE + WORD_BYTES) = CORE1_IMAGE[1];
     REG(CORE1_SHARED_READY) = 0;
     REG(CORE1_SHARED_COUNTER) = 0;
     REG(CORE1_SHARED_IDLE) = 0;
@@ -85,17 +87,16 @@ Core1Probe core1_probe(uint32_t *loops_per_second)
                 (unsigned)(*loops_per_second / 1000000u),
                 (unsigned)(*loops_per_second / 100000u % 10u));
     step(text);
+    step("Core 1: 6 running, read bank 0");
+    (void)REG(CORE1_BANK_0_PROBE);
+    step("Core 1: 7 bank 0 readable while running");
     uint32_t start = millis();
     while (REG(CORE1_SHARED_IDLE) != CORE1_IDLE_MAGIC && millis() - start < IDLE_TIMEOUT_MS) {
     }
     Core1Probe result = CORE1_PROBE_RAN;
     if (REG(CORE1_SHARED_IDLE) != CORE1_IDLE_MAGIC) {
         result = CORE1_PROBE_STALLED;
-        step("Core 1: 6 never went idle");
-    } else {
-        step("Core 1: 6 asleep, read bank 0");
-        (void)REG(CORE1_BANK_0_PROBE);
-        step("Core 1: 7 bank 0 readable");
+        step("Core 1: 8 never went idle");
     }
     hold();
     step("Core 1: 8 held, read bank 0");
