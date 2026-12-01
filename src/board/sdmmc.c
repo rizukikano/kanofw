@@ -280,6 +280,13 @@ static bool drain_fifo(uint8_t *out, uint32_t words)
             return false;
         }
         uint32_t ready = mmc_read(MMC_STATUS) >> STATUS_FIFO_COUNT_SHIFT & STATUS_FIFO_COUNT_MASK;
+        if (((uintptr_t)out & 3u) == 0) {
+            uint32_t *aligned = (uint32_t *)(void *)out;
+            while (ready-- > 0 && received < words) {
+                aligned[received++] = mmc_read(MMC_FIFO);
+            }
+            continue;
+        }
         while (ready-- > 0 && received < words) {
             store_word(out + 4u * received++, mmc_read(MMC_FIFO));
         }

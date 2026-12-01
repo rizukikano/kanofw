@@ -63,7 +63,8 @@ static uint16_t crc16_step(uint16_t crc, uint8_t byte)
 static bool refill(FlacStream *s)
 {
     uint32_t left = s->source->size - s->position;
-    uint32_t take = left < FLAC_INPUT_BYTES ? left : FLAC_INPUT_BYTES;
+    uint32_t room = FLAC_INPUT_BYTES - s->position % FLAC_SECTOR_BYTES;
+    uint32_t take = left < room ? left : room;
     s->input_position = 0;
     s->input_length = 0;
     if (take == 0 || !s->source->read(s->source->context, s->position, s->input, take)) {

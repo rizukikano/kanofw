@@ -7,6 +7,7 @@
 
 enum {
     FLAC_INPUT_BYTES = 4096,
+    FLAC_SECTOR_BYTES = 512,
     FLAC_MAX_BLOCK = 4608,
     FLAC_END = 0,
     FLAC_ERROR = -1
