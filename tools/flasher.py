@@ -358,8 +358,8 @@ def main():
             run_cli(args.cli)
         else:
             run_window(1500 if args.smoke else None)
-    except FlashError as error:
-        sys.exit(f"Not flashed: {error}")
+    except (FlashError, OSError) as error:
+        sys.exit(f"Not flashed: {error}. Unplug USB, enter recovery mode again and retry.")
 
 
 if __name__ == "__main__":
