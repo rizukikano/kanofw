@@ -49,6 +49,7 @@ SCENARIOS = [
     ["lock", "shot:30_lock_idle", "w:1", "w:-1", "w:1", "shot:31_lock_progress", "t:3000", "shot:36_lock_reset", "w:6", "w:-6", "w:5", "shot:37_lock_almost", "w:1", "shot:32_unlocked"],
     ["w:13", "ok", "lock", "t:21000", "shot:33_lock_playing", "ok", "vol:2", "shot:34_lock_paused"],
     ["w:7", "ok", "w:6", "ok", "lock", "shot:35_lock_cjk"],
+    ["back", "w:3", "ok", "w:1", "ok", "w:1", "ok", "shot:52_eq_preset", "w:6", "ok", "shot:53_eq_slot_saved", "w:3", "shot:54_eq_bottom"],
     ["back", "w:3", "ok", "w:2", "ok", "shot:27_bluetooth", "w:3", "shot:28_bluetooth_devices"],
     ["back", "w:3", "ok", "w:5", "ok", "ok", "ok", "ok", "shot:47_accent_blue", "back", "back", "shot:48_home_blue"],
     ["back", "w:3", "ok", "w:7", "ok", "ok", "t:1000", "shot:38_settings_power", "w:2", "ok", "shot:39_settings_unplug", "w:3", "t:600", "shot:40_settings_battery", "w:9", "t:600", "shot:41_settings_about", "w:-1", "t:600", "shot:42_settings_back"],

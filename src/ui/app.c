@@ -519,6 +519,82 @@ static void eq_changed(App *app)
     app->save_wanted = true;
 }
 
+enum {
+    PRESET_CUSTOM = -1,
+    PRESET_COUNT = EQ_BUILTINS + SAVE_PRESETS,
+    SLOT_MARKER = 0xA7
+};
+
+static bool preset_curve(const App *app, int preset, EqSettings *out)
+{
+    if (preset < EQ_BUILTINS) {
+        *out = eq_builtin(preset);
+        return true;
+    }
+    const uint8_t *slot = app->eq_slots[preset - EQ_BUILTINS];
+    if (slot[0] != SLOT_MARKER) {
+        return false;
+    }
+    *out = eq_defaults();
+    for (int band = 0; band < EQ_BANDS; band++) {
+        out->bands[band] = (EqBand){slot[1 + band * 3], (int8_t)slot[2 + band * 3],
+                                    slot[3 + band * 3]};
+    }
+    *out = eq_sanitized(*out);
+    return true;
+}
+
+int app_eq_preset(const App *app)
+{
+    for (int preset = 0; preset < PRESET_COUNT; preset++) {
+        EqSettings curve;
+        if (preset_curve(app, preset, &curve) && eq_same_curve(&curve, &app->eq)) {
+            return preset;
+        }
+    }
+    return PRESET_CUSTOM;
+}
+
+const char *app_eq_preset_name(const App *app, int preset)
+{
+    static const char *const SLOT_NAMES[SAVE_PRESETS] = {"My preset 1", "My preset 2",
+                                                         "My preset 3"};
+    (void)app;
+    if (preset < 0) {
+        return "Custom";
+    }
+    return preset < EQ_BUILTINS ? eq_builtin_name(preset) : SLOT_NAMES[preset - EQ_BUILTINS];
+}
+
+static void next_eq_preset(App *app)
+{
+    int current = app_eq_preset(app);
+    for (int step = 1; step <= PRESET_COUNT; step++) {
+        int preset = (current + step + PRESET_COUNT) % PRESET_COUNT;
+        EqSettings curve;
+        if (preset_curve(app, preset, &curve)) {
+            bool on = app->eq.on || preset != 0;
+            app->eq = curve;
+            app->eq.on = on;
+            eq_changed(app);
+            return;
+        }
+    }
+}
+
+static void save_eq_slot(App *app, int slot)
+{
+    uint8_t *bytes = app->eq_slots[slot];
+    bytes[0] = SLOT_MARKER;
+    for (int band = 0; band < EQ_BANDS; band++) {
+        bytes[1 + band * 3] = app->eq.bands[band].frequency;
+        bytes[2 + band * 3] = (uint8_t)app->eq.bands[band].gain;
+        bytes[3 + band * 3] = app->eq.bands[band].q;
+    }
+    app->save_wanted = true;
+    show_toast(app, "Saved to your preset");
+}
+
 static void adjust_eq(App *app, int steps)
 {
     EqBand *band = &app->eq.bands[app->eq_band % EQ_BANDS];
@@ -583,6 +659,9 @@ static void activate(App *app, const Item *item)
             app->sleep_timer = next_choice(app, POWER_SLEEP_TIMER, app->sleep_timer);
             app->sleep_deadline = app->now + power_choice_ms(POWER_SLEEP_TIMER, app->sleep_timer);
             app->sleep_minutes = 0;
+        } else if (item->value == SETTING_START_SCREEN) {
+            app->start_screen = (uint8_t)((app->start_screen + 1) % START_SCREENS);
+            app->save_wanted = true;
         } else if (item->value == SETTING_ACCENT) {
             app->accent = (uint8_t)((app->accent + 1) % ACCENT_CHOICES);
             ui_set_accent(app->accent);
@@ -595,6 +674,10 @@ static void activate(App *app, const Item *item)
         } else if (item->value == SETTING_EQ_POWER) {
             app->eq.on = !app->eq.on;
             eq_changed(app);
+        } else if (item->value == SETTING_EQ_PRESET) {
+            next_eq_preset(app);
+        } else if (item->value >= SETTING_EQ_SAVE && item->value <= SETTING_EQ_SAVE_LAST) {
+            save_eq_slot(app, item->value - SETTING_EQ_SAVE);
         } else if (item->value == SETTING_EQ_RESET) {
             bool on = app->eq.on;
             app->eq = eq_defaults();
@@ -941,9 +1024,11 @@ void app_export(const App *app, SavedImage *image)
     image->brightness = app->brightness;
     image->spare = app->accent;
     image->power_marker = POWER_SAVED_MARKER;
+    image->start_screen = app->start_screen;
     image->screen_timeout = app->screen_timeout;
     image->auto_off = app->auto_off;
     image->pause_on_unplug = app->pause_on_unplug ? 1 : 0;
+    memcpy(image->presets, app->eq_slots, sizeof image->presets);
     image->eq_marker = EQ_SAVED_MARKER;
     image->eq_on = app->eq.on ? 1 : 0;
     for (int band = 0; band < EQ_BANDS; band++) {
@@ -1019,7 +1104,9 @@ void app_import(App *app, const SavedImage *image)
         app->screen_timeout = image->screen_timeout;
         app->auto_off = image->auto_off;
         app->pause_on_unplug = image->pause_on_unplug != 0;
+        app->start_screen = image->start_screen < START_SCREENS ? image->start_screen : 0;
     }
+    memcpy(app->eq_slots, image->presets, sizeof app->eq_slots);
     app->eq = eq_defaults();
     if (image->eq_marker == EQ_SAVED_MARKER) {
         app->eq.on = image->eq_on != 0;
@@ -1050,6 +1137,11 @@ void app_import(App *app, const SavedImage *image)
     }
     if (resume_track >= 0) {
         restore_resume_point(app, image, resume_track);
+    }
+    if (app->start_screen >= 1 && app->start_screen <= 2) {
+        switch_tab(app, app->start_screen);
+    } else if (app->start_screen == 3 && app_has_player(app)) {
+        push_view(app, VIEW_PLAYER, 0);
     }
     app->save_wanted = false;
     app->dirty = true;

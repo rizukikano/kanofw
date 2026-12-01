@@ -41,6 +41,36 @@ EqSettings eq_defaults(void)
     return settings;
 }
 
+static const char *const BUILTIN_NAMES[EQ_BUILTINS] = {"Flat", "Bass boost", "Treble boost",
+                                                       "Vocal"};
+static const int8_t BUILTIN_GAINS[EQ_BUILTINS][EQ_BANDS] = {
+    {0, 0, 0, 0, 0}, {6, 2, 0, 0, 0}, {0, 0, 0, 3, 5}, {-2, 0, 3, 3, -1}};
+
+const char *eq_builtin_name(int index)
+{
+    return BUILTIN_NAMES[index >= 0 && index < EQ_BUILTINS ? index : 0];
+}
+
+EqSettings eq_builtin(int index)
+{
+    EqSettings settings = eq_defaults();
+    for (int band = 0; band < EQ_BANDS && index >= 0 && index < EQ_BUILTINS; band++) {
+        settings.bands[band].gain = BUILTIN_GAINS[index][band];
+    }
+    return settings;
+}
+
+bool eq_same_curve(const EqSettings *a, const EqSettings *b)
+{
+    for (int band = 0; band < EQ_BANDS; band++) {
+        if (a->bands[band].frequency != b->bands[band].frequency ||
+            a->bands[band].gain != b->bands[band].gain || a->bands[band].q != b->bands[band].q) {
+            return false;
+        }
+    }
+    return true;
+}
+
 EqSettings eq_sanitized(EqSettings settings)
 {
     EqSettings defaults = eq_defaults();

@@ -29,7 +29,7 @@ static uint32_t checksum(const SavedImage *image)
 static bool valid(const SavedImage *image)
 {
     return image->magic == SAVE_MAGIC && image->version == SAVE_VERSION &&
-           image->like_count <= SAVE_MAX_LIKES && image->crc == checksum(image);
+           image->like_count <= SAVE_LEGACY_LIKES && image->crc == checksum(image);
 }
 
 static bool read_slot(SaveFile *file, int slot, SavedImage *image)
@@ -70,7 +70,14 @@ bool save_file_load(SaveFile *file, SavedImage *image)
     if (file->newest == NO_SLOT) {
         return false;
     }
-    return file->newest == SAVE_SLOTS - 1 || read_slot(file, file->newest, image);
+    if (file->newest != SAVE_SLOTS - 1 && !read_slot(file, file->newest, image)) {
+        return false;
+    }
+    if (image->like_count > SAVE_MAX_LIKES) {
+        image->like_count = SAVE_MAX_LIKES;
+        memset(image->presets, 0, sizeof image->presets);
+    }
+    return true;
 }
 
 static bool written_correctly(SaveFile *file, int slot, const SavedImage *image)

@@ -144,6 +144,62 @@ static void saved_devices_survive_a_restart_next_to_a_full_likes_list(void)
     CHECK_EQ(image.like_count, SAVE_MAX_LIKES);
 }
 
+static void presets_survive_next_to_a_full_likes_list(void)
+{
+    SaveFile file = fresh();
+    save_file_load(&file, &image);
+    fill(9, SAVE_MAX_LIKES);
+    for (int slot = 0; slot < SAVE_PRESETS; slot++) {
+        memset(image.presets[slot], 0x30 + slot, SAVE_PRESET_BYTES);
+    }
+    CHECK(save_file_store(&file, &image));
+    SaveFile again = reopened();
+    memset(&image, 0, sizeof image);
+    CHECK(save_file_load(&again, &image));
+    CHECK_EQ(image.like_count, SAVE_MAX_LIKES);
+    CHECK_EQ(image.likes[SAVE_MAX_LIKES - 1], 1000 + (SAVE_MAX_LIKES - 1) * 7);
+    CHECK_EQ(image.presets[0][0], 0x30);
+    CHECK_EQ(image.presets[2][SAVE_PRESET_BYTES - 1], 0x32);
+}
+
+static void a_file_from_before_presets_with_a_full_likes_list_still_loads(void)
+{
+    SaveFile file = fresh();
+    save_file_load(&file, &image);
+    fill(6, SAVE_MAX_LIKES);
+    image.bluetooth_on = 1;
+    image.device_count = 2;
+    image.devices[1].address[2] = 77;
+    memset(image.presets, 0xFF, sizeof image.presets);
+    image.like_count = SAVE_LEGACY_LIKES;
+    image.magic = 0x5653464Eu;
+    image.version = 1;
+    image.sequence = 5;
+    uint32_t crc = 0xFFFFFFFFu;
+    const uint8_t *bytes = (const uint8_t *)&image;
+    for (uint32_t index = 16; index < sizeof image; index++) {
+        crc ^= bytes[index];
+        for (int bit = 0; bit < 8; bit++) {
+            crc = (crc >> 1) ^ ((crc & 1u) != 0 ? 0xEDB88320u : 0);
+        }
+    }
+    image.crc = ~crc;
+    for (int index = 0; index < SAVE_SLOT_SECTORS; index++) {
+        memcpy(disk[sectors[index]], bytes + index * SAVE_SECTOR_BYTES, SAVE_SECTOR_BYTES);
+    }
+    SaveFile again = reopened();
+    memset(&image, 0, sizeof image);
+    CHECK(save_file_load(&again, &image));
+    CHECK_EQ(image.volume, 6);
+    CHECK_EQ(image.like_count, SAVE_MAX_LIKES);
+    CHECK_EQ(image.likes[SAVE_MAX_LIKES - 1], 1000 + (SAVE_MAX_LIKES - 1) * 7);
+    CHECK_EQ(image.bluetooth_on, 1);
+    CHECK_EQ(image.devices[1].address[2], 77);
+    for (int slot = 0; slot < SAVE_PRESETS; slot++) {
+        CHECK_EQ(image.presets[slot][0], 0);
+    }
+}
+
 static void the_newest_of_several_saves_wins(void)
 {
     SaveFile file = fresh();
@@ -227,6 +283,8 @@ int main(void)
     an_empty_file_has_nothing_to_load();
     stored_state_loads_back_after_a_restart();
     saved_devices_survive_a_restart_next_to_a_full_likes_list();
+    presets_survive_next_to_a_full_likes_list();
+    a_file_from_before_presets_with_a_full_likes_list_still_loads();
     the_newest_of_several_saves_wins();
     a_save_cut_short_keeps_the_previous_state();
     a_write_the_card_garbled_is_reported_and_ignored_on_load();

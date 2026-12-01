@@ -22,6 +22,9 @@ typedef struct Eq {
 
 EqSettings eq_defaults(void);
 EqSettings eq_sanitized(EqSettings settings);
+const char *eq_builtin_name(int index);
+EqSettings eq_builtin(int index);
+bool eq_same_curve(const EqSettings *a, const EqSettings *b);
 void eq_configure(Eq *eq, const EqSettings *settings, uint32_t sample_rate);
 void eq_reset(Eq *eq);
 void eq_process(Eq *eq, int32_t *left, int32_t *right, int count, int bits);

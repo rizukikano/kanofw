@@ -5,6 +5,7 @@
 
 enum {
     EQ_BANDS = 5,
+    EQ_BUILTINS = 4,
     EQ_RATE_COUNT = 6,
     EQ_FREQUENCY_COUNT = 31,
     EQ_Q_COUNT = 7,

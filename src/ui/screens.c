@@ -507,12 +507,24 @@ static void build_eq(Ui *ui)
     wireless_row(ui, y, SETTING_EQ_POWER, "Parametric EQ", on ? "On" : "Off",
                  on ? COLOR_ACCENT : COLOR_TEXT_2);
     y += WIRELESS_ROW + 4;
+    int preset = app_eq_preset(ui->app);
+    wireless_row(ui, y, SETTING_EQ_PRESET, "Preset", app_eq_preset_name(ui->app, preset),
+                 COLOR_TEXT);
+    y += WIRELESS_ROW + 4;
     for (int band = 0; band < EQ_BANDS; band++) {
         eq_band_row(ui, y, band);
         y += EQ_BAND_ROW + 2;
     }
-    wireless_row(ui, y + 4, SETTING_EQ_RESET, "Reset all bands", "", COLOR_TEXT_2);
-    bottom_padding(ui, y + 4 + WIRELESS_ROW + 8);
+    y += 4;
+    for (int slot = 0; slot < SAVE_PRESETS; slot++) {
+        char label[24];
+        text_format(label, sizeof label, "Save as my preset %d", slot + 1);
+        wireless_row(ui, y, SETTING_EQ_SAVE + slot, label,
+                     ui->app->eq_slots[slot][0] != 0 ? "Saved" : "Empty", COLOR_TEXT_2);
+        y += WIRELESS_ROW + 2;
+    }
+    wireless_row(ui, y, SETTING_EQ_RESET, "Reset all bands", "", COLOR_TEXT_2);
+    bottom_padding(ui, y + WIRELESS_ROW + 8);
 }
 
 static void build_bluetooth(Ui *ui)
@@ -616,6 +628,11 @@ static void build_settings(Ui *ui)
     y += USB_ROW + 4;
     wireless_row(ui, y, SETTING_ACCENT, "Accent colour", ui_accent_name(ui->app->accent),
                  COLOR_ACCENT);
+    y += WIRELESS_ROW + 6;
+    static const char *const START_NAMES[START_SCREENS] = {"Home", "Explore", "Library",
+                                                           "Now Playing"};
+    wireless_row(ui, y, SETTING_START_SCREEN, "Open on", START_NAMES[ui->app->start_screen],
+                 COLOR_TEXT);
     y += WIRELESS_ROW + 8;
     y = power_rows(ui, y);
     ui_section(ui, y, "Battery");

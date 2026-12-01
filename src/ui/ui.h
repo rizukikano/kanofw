@@ -32,7 +32,8 @@ enum {
     MARGIN = 12,
     FOCUS_MARGIN = 16,
     TAIL_SCROLL_STEP = 40,
-    ACCENT_CHOICES = 7
+    ACCENT_CHOICES = 7,
+    START_SCREENS = 4
 };
 
 typedef enum ItemKind {
@@ -64,6 +65,9 @@ typedef enum Setting {
     SETTING_EQ_OPEN,
     SETTING_EQ_POWER,
     SETTING_EQ_RESET,
+    SETTING_EQ_PRESET,
+    SETTING_EQ_SAVE,
+    SETTING_EQ_SAVE_LAST = SETTING_EQ_SAVE + SAVE_PRESETS - 1,
     SETTING_USB,
     SETTING_USB_DAC,
     SETTING_BT_OPEN,
@@ -74,6 +78,7 @@ typedef enum Setting {
     SETTING_AUTO_OFF,
     SETTING_UNPLUG_PAUSE,
     SETTING_ACCENT,
+    SETTING_START_SCREEN,
     SETTING_BT_DEVICE = 100,
     SETTING_EQ_BAND = 200
 } Setting;
@@ -155,3 +160,5 @@ void format_time(char *out, uint32_t seconds);
 uint16_t ui_accent(void);
 void ui_set_accent(int choice);
 const char *ui_accent_name(int choice);
+int app_eq_preset(const App *app);
+const char *app_eq_preset_name(const App *app, int preset);

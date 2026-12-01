@@ -84,6 +84,7 @@ typedef struct App {
     EqSettings eq;
     uint8_t eq_field;
     uint8_t eq_band;
+    uint8_t eq_slots[SAVE_PRESETS][SAVE_PRESET_BYTES];
     Player player;
     uint8_t liked[APP_MAX_TRACKS / 8];
     uint8_t liked_albums[APP_MAX_ALBUMS / 8];
@@ -107,6 +108,7 @@ typedef struct App {
     uint8_t sleep_timer;
     uint8_t sleep_minutes;
     uint8_t accent;
+    uint8_t start_screen;
     uint32_t sleep_deadline;
     int8_t unlock_steps;
     bool letter_mode;
