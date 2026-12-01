@@ -88,7 +88,7 @@ void chrome_mini_player(App *app, Canvas *canvas)
     gfx_fill(canvas, (Rect){0, y, SCREEN_W, 2}, COLOR_TRACK);
     gfx_fill(canvas, (Rect){0, y, filled > SCREEN_W ? SCREEN_W : filled, 2}, COLOR_ACCENT);
     ui_cover(canvas, (Rect){8, y + 7, MINI_ART, MINI_ART}, 4, info->album);
-    gfx_text(canvas, &FONT_TITLE, 58, y + 9, info->title, COLOR_TEXT, 106);
+    gfx_text(canvas, &FONT_TITLE, 58, y + 9, library_track_title(track), COLOR_TEXT, 106);
     gfx_text(canvas, &FONT_SMALL, 58, y + 27, library_artist(library_album(info->album).artist),
              COLOR_TEXT_2, 106);
     const Icon *play = app->player.playing ? &ICON_PAUSE_28 : &ICON_PLAY_ARROW_28;

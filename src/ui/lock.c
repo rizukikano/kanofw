@@ -57,7 +57,8 @@ static void draw_playing(App *app, Canvas *canvas)
     gfx_gradient(canvas, (Rect){0, 0, SCREEN_W, SCREEN_H}, gfx_blend(album.cover_top, COLOR_BG, 120),
                  COLOR_BG);
     ui_cover(canvas, (Rect){ART_X, ART_Y, ART, ART}, 8, track.album);
-    gfx_text_centered(canvas, &FONT_HEADING, SCREEN_W / 2, TITLE_Y, track.title, COLOR_TEXT, TEXT_W);
+    gfx_text_centered(canvas, &FONT_HEADING, SCREEN_W / 2, TITLE_Y,
+                      library_track_title(app_current_track(app)), COLOR_TEXT, TEXT_W);
     gfx_text_centered(canvas, &FONT_BODY, SCREEN_W / 2, ARTIST_Y, library_artist(album.artist),
                       COLOR_TEXT_2, TEXT_W);
     draw_progress(app, canvas, track.seconds);

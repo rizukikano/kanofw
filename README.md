@@ -97,8 +97,8 @@ Run them with `..\toolchains\.venv\Scripts\python.exe`.
 |---|---|---|
 | Entry vector (`.data`) | `0x03004000` | 8 B |
 | `.bss` | `0x03004008` | up to `0x0304C000` |
-| Code and vectors | `0x03050000` | `0x2E000` max (standalone image only; the stock slot holds `0x29C14`) |
-| Library names (`.high_ram`) | `0x0307E000` | 128 KB (the index holds 5,000 songs) |
+| Code and vectors | `0x03050000` | `0x3E000` max (standalone image only; the stock slot holds `0x29C14`) |
+| Library names (`.high_ram`) | `0x0308E000` | 64 KB: album, artist and genre names. Song titles live in `kanofw.lib` |
 | Stack top | `0x03004000` | grows down |
 
 Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
@@ -178,7 +178,10 @@ first scan the firmware keeps the whole library in it (songs, albums, artists, g
 later starts load it instead of reading every song's tags. At each start the firmware walks the
 folders and compares a fingerprint of every music file and folder cover (name, size, position on the
 card, modified time) with the one in the file; any difference means a full scan and a new save.
-Without the file every start scans, as before. Only the sectors that already belong to the file are
+Song titles are kept in this file, not in memory: the player reads the few it is showing (a dozen
+are cached). That is what lets the library hold 5,000 songs with 64 KB of name memory. Without the
+file every start scans, and titles share the 64 KB with the other names, so a large library is cut
+short ("Library full: first N songs"). Only the sectors that already belong to the file are
 written. The file is checked when read; a damaged or half-written one is ignored.
 
 ## Saved settings

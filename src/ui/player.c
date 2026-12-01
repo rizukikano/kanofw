@@ -118,7 +118,7 @@ static void draw_details(Ui *ui)
     gfx_text_centered(canvas, &FONT_LABEL, SCREEN_W / 2, 20, ui->app->player.source, COLOR_TEXT,
                       160);
     ui_cover(canvas, (Rect){ART_X, ART_Y, ART, ART}, 8, info->album);
-    gfx_text(canvas, &FONT_HEADING, TEXT_X, TITLE_Y, info->title, COLOR_TEXT, TEXT_W);
+    gfx_text(canvas, &FONT_HEADING, TEXT_X, TITLE_Y, library_track_title(track), COLOR_TEXT, TEXT_W);
     gfx_text(canvas, &FONT_BODY, TEXT_X, ARTIST_Y, library_artist(album->artist), COLOR_TEXT_2,
              TEXT_W);
 }

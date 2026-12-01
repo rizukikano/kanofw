@@ -348,6 +348,7 @@ static void load_library(void)
     if (extra_ram_enable()) {
         uint32_t cover_bytes = covers_memory_needed();
         covers_set_memory((void *)(uintptr_t)EXTRA_RAM_BASE, cover_bytes);
+        library_view_set_scratch((void *)(uintptr_t)EXTRA_RAM_BASE, cover_bytes);
         uint32_t audio_bytes = (playback_memory_needed() + 3u) & ~3u;
         uint32_t used = cover_bytes + audio_bytes;
         playback_set_memory((void *)(uintptr_t)(EXTRA_RAM_BASE + cover_bytes), audio_bytes);

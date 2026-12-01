@@ -15,7 +15,6 @@ typedef struct Album {
 } Album;
 
 typedef struct Track {
-    const char *title;
     uint16_t album;
     uint8_t number;
     uint16_t seconds;
@@ -32,6 +31,7 @@ Album library_album(int index);
 int library_track_count(void);
 uint32_t library_name_memory_free(void);
 Track library_track(int index);
+const char *library_track_title(int index);
 uint32_t library_track_id(int index);
 int library_artist_count(void);
 const char *library_artist(int index);

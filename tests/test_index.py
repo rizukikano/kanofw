@@ -251,6 +251,7 @@ class IndexTest(unittest.TestCase):
             actual = second[key][:6] if key == "summary" else second[key]
             self.assertEqual(actual, expected, key)
         self.assertEqual(second["signature"][0], first["signature"][0])
+        self.assertEqual(second["tracks"], self.run_index(image)["tracks"])
         return image, tree
 
     def test_library_is_saved_then_loaded_and_only_its_own_file_is_written(self):

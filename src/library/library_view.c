@@ -9,8 +9,17 @@
 
 enum {
     PALETTE_SIZE = 6,
-    DARKEN_ALPHA = 70
+    DARKEN_ALPHA = 70,
+    TITLE_CACHE = 12,
+    TITLE_BYTES = 128,
+    MAX_TITLE_BUFFER = 1 << 18
 };
+
+typedef struct CachedTitle {
+    uint32_t owner;
+    uint32_t used_at;
+    char text[TITLE_BYTES];
+} CachedTitle;
 
 static const uint16_t GENRE_COLORS[PALETTE_SIZE] = {
     RGB565(0xF0, 0x62, 0x92), RGB565(0xE5, 0x39, 0x35), RGB565(0xFF, 0xB3, 0x00),
@@ -23,11 +32,17 @@ static const uint16_t GENRE_COLORS[PALETTE_SIZE] = {
 #define NAME_POOL_SECTION
 #endif
 
-#define NAME_POOL_BYTES 0x20000u
+#define NAME_POOL_BYTES 0x10000u
 
 static LibraryIndex data;
 static Fat *card;
 static char name_pool[NAME_POOL_BYTES] NAME_POOL_SECTION;
+static CachedTitle title_cache[TITLE_CACHE];
+static uint32_t title_clock;
+static LibraryDevice title_device;
+static bool titles_on_card;
+static char *scratch;
+static uint32_t scratch_bytes;
 
 static uint32_t hash_text(const char *a, const char *b)
 {
@@ -67,37 +82,86 @@ static bool name_pool_works(void)
     return true;
 }
 
-LibraryLoad library_view_load(Fat *fat, const LibraryDevice *saved, IndexProgress progress,
-                              void *context)
+static void scan(Fat *fat, char *titles, uint32_t titles_size, IndexProgress progress,
+                 void *context)
 {
-    card = fat;
-    covers_reset();
-    data.pool = name_pool;
-    data.pool_size = NAME_POOL_BYTES;
-    if (data.tracks == NULL || !name_pool_works()) {
-        return (LibraryLoad){false, false, 0, LIBRARY_NO_FILE};
-    }
-    if (saved != NULL && library_file_load(&data, index_signature(fat), saved)) {
-        return (LibraryLoad){true, data.truncated, data.track_count, LIBRARY_LOADED};
-    }
+    data.titles = titles;
+    data.titles_size = titles_size;
     index_build(&data, fat, progress, context);
     for (int position = 0; position < data.album_count; position++) {
         IndexAlbum *album = &data.albums[position];
         album->original = cover_top(hash_text(index_text(&data, album->title),
                                               index_text(&data, data.artists[album->artist].text)));
     }
-    LibrarySaved state = LIBRARY_NO_FILE;
-    if (saved != NULL) {
-        state = library_file_store(&data, data.signature, saved) ? LIBRARY_STORED
-                                                                 : LIBRARY_STORE_FAILED;
+}
+
+LibraryLoad library_view_load(Fat *fat, const LibraryDevice *saved, IndexProgress progress,
+                              void *context)
+{
+    card = fat;
+    covers_reset();
+    titles_on_card = false;
+    for (int entry = 0; entry < TITLE_CACHE; entry++) {
+        title_cache[entry].owner = 0;
     }
+    data.pool = name_pool;
+    data.pool_size = NAME_POOL_BYTES;
+    if (data.tracks == NULL || !name_pool_works()) {
+        return (LibraryLoad){false, false, 0, LIBRARY_NO_FILE};
+    }
+    LibrarySaved state = saved != NULL ? LIBRARY_STORE_FAILED : LIBRARY_NO_FILE;
+    if (saved != NULL && scratch != NULL &&
+        saved->sectors >= LIBRARY_FILE_BYTES / LIBRARY_SECTOR_BYTES) {
+        title_device = *saved;
+        data.titles = NULL;
+        titles_on_card = library_file_load(&data, index_signature(fat), saved);
+        if (titles_on_card) {
+            return (LibraryLoad){true, data.truncated, data.track_count, LIBRARY_LOADED};
+        }
+        scan(fat, scratch, scratch_bytes, progress, context);
+        titles_on_card = library_file_store(&data, data.signature, saved);
+        if (titles_on_card) {
+            data.titles = NULL;
+            return (LibraryLoad){true, data.truncated, data.track_count, LIBRARY_STORED};
+        }
+    }
+    scan(fat, name_pool, NAME_POOL_BYTES, progress, context);
     return (LibraryLoad){true, data.truncated, data.track_count, state};
+}
+
+void library_view_set_scratch(void *memory, uint32_t bytes)
+{
+    scratch = memory;
+    scratch_bytes = bytes < MAX_TITLE_BUFFER ? bytes : MAX_TITLE_BUFFER;
+}
+
+const char *library_track_title(int index)
+{
+    uint32_t title = data.tracks[index].title;
+    if (!titles_on_card) {
+        return index_title(&data, title);
+    }
+    CachedTitle *oldest = &title_cache[0];
+    title_clock++;
+    for (int entry = 0; entry < TITLE_CACHE; entry++) {
+        CachedTitle *cached = &title_cache[entry];
+        if (cached->owner == (uint32_t)index + 1) {
+            cached->used_at = title_clock;
+            return cached->text;
+        }
+        oldest = cached->used_at < oldest->used_at ? cached : oldest;
+    }
+    library_file_title(&data, &title_device, title, oldest->text, sizeof oldest->text);
+    oldest->owner = (uint32_t)index + 1;
+    oldest->used_at = title_clock;
+    return oldest->text;
 }
 
 uint8_t *library_view_spare(uint32_t *bytes)
 {
     uint32_t used = (data.pool_used + 3u) & ~3u;
-    *bytes = used < NAME_POOL_BYTES ? NAME_POOL_BYTES - used : 0;
+    uint32_t taken = used + (data.titles == name_pool ? data.titles_used : 0);
+    *bytes = taken < NAME_POOL_BYTES ? NAME_POOL_BYTES - taken : 0;
     return (uint8_t *)name_pool + used;
 }
 
@@ -160,8 +224,7 @@ uint32_t library_track_id(int index)
 Track library_track(int index)
 {
     const IndexTrack *source = &data.tracks[index];
-    return (Track){index_text(&data, source->title), source->album, source->number,
-                   source->seconds};
+    return (Track){source->album, source->number, source->seconds};
 }
 
 int library_artist_count(void)

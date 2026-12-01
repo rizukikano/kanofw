@@ -18,4 +18,6 @@ typedef struct LibraryDevice {
 } LibraryDevice;
 
 bool library_file_load(LibraryIndex *index, uint32_t signature, const LibraryDevice *device);
+bool library_file_title(const LibraryIndex *index, const LibraryDevice *device, uint32_t title,
+                        char *out, uint32_t capacity);
 bool library_file_store(LibraryIndex *index, uint32_t signature, const LibraryDevice *device);

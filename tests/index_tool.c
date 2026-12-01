@@ -28,6 +28,9 @@ static void count_progress(void *context, int tracks)
 
 static FatEntry library_entry;
 static FILE *library_image;
+static char title_buffer[1 << 18];
+static LibraryDevice title_device;
+static bool titles_on_card;
 
 static bool library_seek(uint32_t index)
 {
@@ -58,15 +61,33 @@ static void build_or_load(FILE *image, bool use_file, int *progress)
         fat_detect_contiguous(&fat, &library_entry);
         device.sectors = library_entry.size / LIBRARY_SECTOR_BYTES;
     }
+    index_data.titles = found ? title_buffer : pool;
+    index_data.titles_size = found ? sizeof title_buffer : POOL_BYTES;
     bool loaded = found && library_file_load(&index_data, index_signature(&fat), &device);
     bool stored = false;
     if (!loaded) {
         index_build(&index_data, &fat, count_progress, progress);
         stored = found && library_file_store(&index_data, index_data.signature, &device);
     }
+    title_device = device;
+    titles_on_card = loaded || stored;
+    if (titles_on_card) {
+        memset(title_buffer, '?', sizeof title_buffer);
+    }
     if (use_file) {
         printf("saved|%d|%d|%d\n", found, loaded, stored);
     }
+}
+
+static const char *title_of(const IndexTrack *track)
+{
+    static char text[128];
+    if (!titles_on_card) {
+        return index_title(&index_data, track->title);
+    }
+    return library_file_title(&index_data, &title_device, track->title, text, sizeof text)
+               ? text
+               : "<unreadable>";
 }
 
 int main(int argc, char **argv)
@@ -105,7 +126,7 @@ int main(int argc, char **argv)
         const IndexTrack *track = &index_data.tracks[i];
         printf("track|%s|%u|%u|%s|%u|%u|%u|%u\n",
                index_text(&index_data, index_data.albums[track->album].title), track->disc,
-               track->number, index_text(&index_data, track->title), track->seconds, track->format,
+               track->number, title_of(track), track->seconds, track->format,
                (unsigned)track->size, (unsigned)track->first_cluster);
     }
     return 0;

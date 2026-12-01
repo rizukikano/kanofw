@@ -76,10 +76,37 @@ static bool same_text(const char *a, const char *b)
     return *a == *b;
 }
 
+const char *index_title(const LibraryIndex *index, uint32_t offset)
+{
+    return index->titles + offset;
+}
+
+static uint32_t shared_bytes(const LibraryIndex *index, uint32_t other_use)
+{
+    return index->titles == index->pool ? other_use : 0;
+}
+
+static bool intern_title(LibraryIndex *index, const char *text, uint32_t *offset)
+{
+    size_t length = strlen(text) + 1;
+    uint32_t taken = index->titles_used + shared_bytes(index, index->pool_used);
+    if (index->titles_size > (1u << 18) || taken > index->titles_size ||
+        length > index->titles_size - taken) {
+        index->truncated = true;
+        return false;
+    }
+    index->titles_used += (uint32_t)length;
+    *offset = index->titles_size - index->titles_used;
+    memcpy(index->titles + *offset, text, length);
+    return true;
+}
+
 static bool intern(LibraryIndex *index, const char *text, uint32_t *offset)
 {
     size_t length = strlen(text) + 1;
-    if (length > index->pool_size - index->pool_used || index->pool_used >= (1u << 18)) {
+    uint32_t taken = index->pool_used + shared_bytes(index, index->titles_used);
+    if (taken > index->pool_size || length > index->pool_size - taken ||
+        index->pool_used >= (1u << 18)) {
         index->truncated = true;
         return false;
     }
@@ -245,7 +272,8 @@ static void add_track(Scan *scan, const FatEntry *entry, const char *folder)
                                         genre >= 0 ? genre : INDEX_NO_GENRE)
                             : -1;
     uint32_t title_offset;
-    if (album < 0 || !intern(index, tags->title[0] != '\0' ? tags->title : title, &title_offset)) {
+    if (album < 0 ||
+        !intern_title(index, tags->title[0] != '\0' ? tags->title : title, &title_offset)) {
         return;
     }
     uint32_t seconds = tags->duration_ms / 1000;
@@ -419,7 +447,7 @@ static int compare_tracks(const void *a, const void *b, const LibraryIndex *inde
     if (first->number != second->number) {
         return first->number - second->number;
     }
-    return compare_text(index_text(index, first->title), index_text(index, second->title));
+    return compare_text(index_title(index, first->title), index_title(index, second->title));
 }
 
 static void name_map(const IndexName *names, int count, uint16_t *map)
@@ -493,6 +521,7 @@ void index_build(LibraryIndex *index, Fat *fat, IndexProgress progress, void *co
     index->artist_count = 0;
     index->genre_count = 0;
     index->pool_used = 0;
+    index->titles_used = 0;
     index->files_seen = 0;
     index->truncated = false;
     index->signature = walk(index, fat, progress, context);

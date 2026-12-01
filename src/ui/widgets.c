@@ -260,7 +260,8 @@ void ui_track_row(Ui *ui, int y, int list_index, int track, bool numbered)
         text_width -= 18;
     }
     int title_y = screen.y + (height - FONT_TITLE.line_height - FONT_SMALL.line_height) / 2;
-    gfx_text(ui->canvas, &FONT_TITLE, text_x, title_y, info->title, COLOR_TEXT, text_width);
+    gfx_text(ui->canvas, &FONT_TITLE, text_x, title_y, library_track_title(track), COLOR_TEXT,
+             text_width);
     char subtitle[64];
     text_format(subtitle, sizeof subtitle, numbered ? "%s" : "%s \xE2\x80\xA2 %s",
              library_artist(album->artist), album->title);

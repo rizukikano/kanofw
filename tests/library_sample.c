@@ -23,7 +23,14 @@ static const Album ALBUMS[] = {
     {"Wildflower Avenue", 1, 0, 2024, RGB565(0xE5, 0x6B, 0x8E), RGB565(0x3D, 0x7A, 0x6A), 38, 6},
 };
 
-static const Track TRACKS[] = {
+typedef struct SampleTrack {
+    const char *title;
+    uint16_t album;
+    uint8_t number;
+    uint16_t seconds;
+} SampleTrack;
+
+static const SampleTrack TRACKS[] = {
     {"Afterglow", 0, 1, 214},
     {"Signal Lost", 0, 2, 198},
     {"Chrome Rain", 0, 3, 241},
@@ -94,7 +101,12 @@ int library_track_count(void)
 
 Track library_track(int index)
 {
-    return TRACKS[index];
+    return (Track){TRACKS[index].album, TRACKS[index].number, TRACKS[index].seconds};
+}
+
+const char *library_track_title(int index)
+{
+    return TRACKS[index].title;
 }
 
 uint32_t library_track_id(int index)

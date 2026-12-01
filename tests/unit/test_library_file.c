@@ -6,7 +6,9 @@
 enum {
     DISK_SECTORS = 64,
     POOL_BYTES = 4096,
-    TRACKS = 150
+    TRACKS = 150,
+    TITLE_BYTES = 6000,
+    TITLES_USED = 2700
 };
 
 static uint8_t disk[DISK_SECTORS * LIBRARY_SECTOR_BYTES];
@@ -16,6 +18,7 @@ static IndexTrack tracks_a[INDEX_MAX_TRACKS];
 static IndexTrack tracks_b[INDEX_MAX_TRACKS];
 static char pool_a[POOL_BYTES];
 static char pool_b[POOL_BYTES];
+static char titles_a[TITLE_BYTES];
 static LibraryIndex first;
 static LibraryIndex second;
 
@@ -59,6 +62,13 @@ static void fill_library(void)
     first.artist_count = 11;
     first.genre_count = 5;
     first.pool_used = 3001;
+    first.titles = titles_a;
+    first.titles_size = TITLE_BYTES;
+    first.titles_used = TITLES_USED;
+    for (int index = 0; index < TITLE_BYTES; index++) {
+        titles_a[index] = (char)(index % 18 == 17 ? 0 : 'a' + index % 23);
+    }
+    titles_a[TITLE_BYTES - 1] = 0;
     first.files_seen = 160;
     first.truncated = true;
     for (int index = 0; index < TRACKS; index++) {
@@ -108,6 +118,19 @@ static void a_stored_library_loads_back_identically(void)
     CHECK(memcmp(first.artists, second.artists, 11 * sizeof first.artists[0]) == 0);
     CHECK(memcmp(first.genres, second.genres, 5 * sizeof first.genres[0]) == 0);
     CHECK(memcmp(pool_a, pool_b, 3001) == 0);
+    CHECK(second.titles == NULL);
+    CHECK_EQ(second.titles_used, TITLES_USED);
+    char text[32];
+    for (uint32_t title = TITLE_BYTES - TITLES_USED; title < TITLE_BYTES; title += 7) {
+        CHECK(library_file_title(&second, &card, title, text, sizeof text));
+        CHECK(strcmp(text, titles_a + title) == 0);
+    }
+    CHECK(library_file_title(&second, &card, TITLE_BYTES - TITLES_USED, text, 4));
+    CHECK_EQ(strlen(text), 3);
+    CHECK(strncmp(text, titles_a + TITLE_BYTES - TITLES_USED, 3) == 0);
+    CHECK(!library_file_title(&second, &card, TITLE_BYTES - TITLES_USED - 1, text, sizeof text));
+    CHECK(!library_file_title(&second, &card, TITLE_BYTES, text, sizeof text));
+    CHECK_EQ(text[0], 0);
 }
 
 static void a_changed_card_or_an_empty_file_is_not_loaded(void)
@@ -128,14 +151,14 @@ static void any_damaged_byte_is_caught(void)
     LibraryDevice card = device(DISK_SECTORS);
     CHECK(library_file_store(&first, 7, &card));
     uint32_t payload = TRACKS * sizeof(IndexTrack) + 37 * sizeof(IndexAlbum) +
-                       16 * sizeof(IndexName) + 3001;
+                       16 * sizeof(IndexName) + 3001 + TITLES_USED;
     for (uint32_t offset = LIBRARY_SECTOR_BYTES; offset < LIBRARY_SECTOR_BYTES + payload;
          offset += 97) {
         disk[offset] ^= 0x40;
         CHECK(!library_file_load(&second, 7, &card));
         disk[offset] ^= 0x40;
     }
-    for (uint32_t offset = 0; offset < 48; offset++) {
+    for (uint32_t offset = 0; offset < 56; offset++) {
         disk[offset] ^= 0x01;
         CHECK(!library_file_load(&second, 7, &card));
         disk[offset] ^= 0x01;
