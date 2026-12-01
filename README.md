@@ -95,7 +95,8 @@ Run them with `..\toolchains\.venv\Scripts\python.exe`.
 |---|---|---|
 | Entry vector (`.data`) | `0x03004000` | 8 B |
 | `.bss` | `0x03004008` | up to `0x0304C000` |
-| Code and vectors | `0x03050000` | `0x29C14` max |
+| Code and vectors | `0x03050000` | `0x2E000` max (standalone image only; the stock slot holds `0x29C14`) |
+| Library names (`.high_ram`) | `0x0307E000` | 128 KB (about 5,300 songs) |
 | Stack top | `0x03004000` | grows down |
 
 Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
@@ -107,6 +108,15 @@ levels, PWM on the backlight pin), tap or double-press OK to finish. Equalizer: 
 charging state are shown there and as a small gauge in the top-right corner of the main screens.
 The battery percentage comes from the voltage (averaged over 32 readings), so it moves a little
 under load.
+
+## Bluetooth
+
+Settings → **Bluetooth**. Turn it on, choose **Search for devices**, put the headphones in pairing
+mode and pick them in the list. Paired devices are saved (up to 6, in `neofw.sav`) and the player
+reconnects to them after power-on while Bluetooth is on. While connected, music goes to the headphones
+(the player's own DAC is switched out); the volume keys then work digitally, so the headphones'
+own volume still applies. The Bluetooth module does the A2DP work itself; the firmware only sends it
+short serial commands and hands it the same I2S audio. Pausing fades the sound out in about 15 ms.
 
 ## USB file transfer
 
@@ -126,7 +136,7 @@ card, so re-copying a song forgets its like.
 
 ## Standalone image
 
-`python build.py --standalone --version N` builds a 1 MB container made by `tools/pack.py` without any Fosi file. The standalone V167 image was flashed and booted on a player; library scan and playback ran normally.
+`python build.py --standalone --version N` (the only image that has room for the current code; the stock slot holds 168 KB) builds a 1 MB container made by `tools/pack.py` without any Fosi file. The standalone V167 image was flashed and booted on a player; library scan and playback ran normally.
 
 ## License
 

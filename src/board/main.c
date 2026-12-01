@@ -7,6 +7,7 @@
 #include "covers.h"
 #include "extra_ram.h"
 #include "playback.h"
+#include "radio.h"
 #include "usb.h"
 #include "power.h"
 #include "device.h"
@@ -129,12 +130,15 @@ static void save_state(void)
         return;
     }
     app_export(&app, &saved_image);
+    wireless_export(&saved_image);
     save_file_store(&save_file, &saved_image);
 }
 
 static void save_when_due(uint32_t now)
 {
-    if (app_take_save_request(&app)) {
+    bool wanted = app_take_save_request(&app);
+    wanted = wireless_take_save_request() || wanted;
+    if (wanted) {
         save_due = true;
         save_due_at = now + SAVE_DELAY_MS;
     }
@@ -190,6 +194,7 @@ static void poll_input(void)
     }
     track_power(keys.power, now);
     power_service();
+    wireless_service();
     playback_service();
     if (wheel_steps != 0 || event_count != 0 || keys.ok || keys.power) {
         last_input_ms = now;
@@ -412,6 +417,7 @@ static void run_usb_transfer(void)
     app_init(&app, millis());
     if (save_file_load(&save_file, &saved_image)) {
         app_import(&app, &saved_image);
+        wireless_import(&saved_image);
     }
     while (keys_poll().ok) {
     }
@@ -438,6 +444,7 @@ int main(void)
     app_init(&app, millis());
     if (save_file_load(&save_file, &saved_image)) {
         app_import(&app, &saved_image);
+        wireless_import(&saved_image);
     }
     render_frame();
     lcd_backlight(true);

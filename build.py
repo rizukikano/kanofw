@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent
 TOOLCHAINS = ROOT.parent / "toolchains"
 BUILD = ROOT / "build"
 OUT = ROOT / "out"
-SOURCE_DIRS = ["board", "fs", "library", "media", "ui", "usb"]
+SOURCE_DIRS = ["board", "bt", "fs", "library", "media", "ui", "usb"]
 FLAGS = ["-std=c11", "-mcpu=cortex-m3", "-mthumb", "-O2", "-Wall", "-Wextra", "-Werror",
          "-ffreestanding", "-fno-builtin", "-fno-common", "-fno-tree-loop-distribute-patterns",
          "-ffunction-sections", "-fdata-sections", "-fno-unwind-tables",

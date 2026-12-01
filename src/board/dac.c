@@ -354,3 +354,8 @@ bool i2s_take_underrun(void)
     REG(I2S_INTCR) = I2S_INTERRUPTS | I2S_CLEAR_UNDERRUN;
     return true;
 }
+
+void dac_route_bluetooth(bool to_module)
+{
+    gpio_output(PIN_RESET, to_module);
+}

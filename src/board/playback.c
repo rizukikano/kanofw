@@ -11,6 +11,7 @@
 #include "library_view.h"
 #include "mp3.h"
 #include "pcm_ring.h"
+#include "radio.h"
 #include "timing.h"
 
 #define I2S_TXDR_ADDRESS 0x40030024u
@@ -27,6 +28,10 @@ enum {
     RAMP_STEP = 6,
     RAMP_SERVICE_WAIT_US = 1500,
     PREFILL_PERCENT = 75,
+    VOLUME_MAX = 30,
+    ROUTE_LEAD_DIVISOR = 200,
+    ROUTE_FADE_DIVISOR = 100,
+    ROUTE_SETTLE_MS = 20,
     REFILL_FRAMES = 1024
 };
 
@@ -70,6 +75,9 @@ static Eq eq;
 static int eq_preset;
 static uint32_t buffer_dropouts;
 static uint32_t fifo_dropouts;
+static int volume_level;
+static bool bluetooth_active;
+static uint32_t bluetooth_gain;
 static uint8_t target_volume;
 static uint8_t applied_volume;
 
@@ -115,6 +123,14 @@ static void build_dma_items(void)
     }
 }
 
+static void apply_gain(int32_t *left, int32_t *right, int count, uint32_t gain)
+{
+    for (int index = 0; index < count; index++) {
+        left[index] = (int32_t)(((int64_t)left[index] * gain) >> 16);
+        right[index] = (int32_t)(((int64_t)right[index] * gain) >> 16);
+    }
+}
+
 static void decode_into_ring(void)
 {
     if (pending_count == 0) {
@@ -129,6 +145,9 @@ static void decode_into_ring(void)
             return;
         }
         eq_process(&eq, memory->left, memory->right, count, track_bits);
+        if (bluetooth_active) {
+            apply_gain(memory->left, memory->right, count, bluetooth_gain);
+        }
         pending_offset = 0;
         pending_count = count;
         decode_ms += millis() - started;
@@ -138,6 +157,41 @@ static void decode_into_ring(void)
                                     memory->right + pending_offset, (uint32_t)pending_count, shift);
     pending_offset += (int)wrote;
     pending_count -= (int)wrote;
+}
+
+static void silence_ring_ahead(void)
+{
+    pcm_ring_update(&ring, read_frame());
+    pcm_ring_fade_out(&ring, output_rate / ROUTE_LEAD_DIVISOR, output_rate / ROUTE_FADE_DIVISOR);
+}
+
+static void enter_bluetooth(void)
+{
+    silence_ring_ahead();
+    pending_count = 0;
+    delay_ms(ROUTE_SETTLE_MS);
+    bluetooth_gain = pcm_gain_for_level(volume_level, VOLUME_MAX);
+    bluetooth_active = true;
+    wireless_set_route(true);
+}
+
+static void leave_bluetooth(void)
+{
+    silence_ring_ahead();
+    pending_count = 0;
+    wireless_set_route(false);
+    bluetooth_active = false;
+    dac_set_volume_value(applied_volume);
+}
+
+static void follow_route(void)
+{
+    bool connected = wireless_connected();
+    if (connected && !bluetooth_active) {
+        enter_bluetooth();
+    } else if (!connected && bluetooth_active) {
+        leave_bluetooth();
+    }
 }
 
 void playback_service(void)
@@ -151,6 +205,7 @@ void playback_service(void)
         worst_region = service_region;
     }
     last_service_ms = now;
+    follow_route();
     uint32_t underruns = ring.underruns;
     pcm_ring_update(&ring, read_frame());
     bool audible = playing && !paused;
@@ -189,6 +244,10 @@ static void close_output(void)
 {
     if (!output_up) {
         return;
+    }
+    if (bluetooth_active) {
+        wireless_set_route(false);
+        bluetooth_active = false;
     }
     dmac_stop();
     dac_stop();
@@ -300,7 +359,9 @@ bool audio_play_track(int track, uint32_t start_ms)
     worst_gap_ms = 0;
     decode_ms = 0;
     decoded_frames = 0;
-    ramp_volume(target_volume);
+    if (!bluetooth_active) {
+        ramp_volume(target_volume);
+    }
     if (start_ms > 0) {
         audio_seek_ms(start_ms);
     }
@@ -314,6 +375,12 @@ void audio_set_paused(bool pause)
     }
     paused = pause;
     last_service_ms = millis();
+    if (bluetooth_active) {
+        if (pause) {
+            silence_ring_ahead();
+        }
+        return;
+    }
     ramp_volume(pause ? DAC_MUTED : target_volume);
 }
 
@@ -351,10 +418,35 @@ bool audio_track_ended(void)
     return result;
 }
 
+static void change_bluetooth_gain(uint32_t gain)
+{
+    uint32_t old_gain = bluetooth_gain;
+    bluetooth_gain = gain;
+    if (old_gain == 0 || gain == 0) {
+        if (gain == 0) {
+            silence_ring_ahead();
+            pending_count = 0;
+        }
+        return;
+    }
+    uint32_t ratio = (uint32_t)(((uint64_t)gain << 16) / old_gain);
+    pcm_ring_update(&ring, read_frame());
+    pcm_ring_scale(&ring, output_rate / ROUTE_LEAD_DIVISOR, ratio);
+    for (int index = pending_offset; index < pending_offset + pending_count; index++) {
+        memory->left[index] = (int32_t)(((int64_t)memory->left[index] * ratio) >> 16);
+        memory->right[index] = (int32_t)(((int64_t)memory->right[index] * ratio) >> 16);
+    }
+}
+
 void audio_set_volume(int volume)
 {
+    volume_level = volume;
     int level = volume * VOLUME_LEVEL_NUMERATOR / VOLUME_LEVEL_DENOMINATOR;
     target_volume = dac_volume_for_level((uint8_t)level);
+    if (bluetooth_active) {
+        change_bluetooth_gain(pcm_gain_for_level(volume, VOLUME_MAX));
+        return;
+    }
     if (output_up && !paused && playing) {
         applied_volume = target_volume;
         dac_set_volume_value(target_volume);

@@ -3,6 +3,7 @@
 
 #include "audio.h"
 #include "device.h"
+#include "wireless.h"
 #include "ui.h"
 
 enum {
@@ -130,6 +131,8 @@ const char *app_view_title(const App *app, const View *view)
         return library_artist(view->arg);
     case VIEW_SETTINGS:
         return "Settings";
+    case VIEW_BLUETOOTH:
+        return "Bluetooth";
     case VIEW_TRACKS:
         switch (view->arg & 0xF) {
         case SOURCE_LIKED:
@@ -490,7 +493,16 @@ static void activate(App *app, const Item *item)
         do_control(app, (Control)item->value);
         break;
     case ITEM_SETTING:
-        if (item->value == SETTING_USB) {
+        if (item->value >= SETTING_BT_DEVICE) {
+            wireless_choose(item->value - SETTING_BT_DEVICE);
+        } else if (item->value == SETTING_BT_OPEN) {
+            push_view(app, VIEW_BLUETOOTH, 0);
+        } else if (item->value == SETTING_BT_POWER) {
+            WirelessState state = wireless_state();
+            wireless_set_power(state == WIRELESS_OFF || state == WIRELESS_NO_REPLY);
+        } else if (item->value == SETTING_BT_SCAN) {
+            wireless_scan();
+        } else if (item->value == SETTING_USB) {
             app->usb_requested = true;
         } else if (item->value == SETTING_EQ) {
             app->eq_preset = (uint8_t)((app->eq_preset + 1) % EQ_PRESET_COUNT);
@@ -778,6 +790,19 @@ static void expire(App *app, uint32_t *until)
     }
 }
 
+static uint32_t wireless_signature(void)
+{
+    uint32_t signature = (uint32_t)wireless_state() | (wireless_failed() ? 0x10u : 0);
+    int count = wireless_list_count();
+    signature |= (uint32_t)count << 5;
+    for (int index = 0; index < count; index++) {
+        if (wireless_list_entry(index).connected) {
+            signature |= (uint32_t)(index + 1) << 10;
+        }
+    }
+    return signature;
+}
+
 void app_tick(App *app, uint32_t now_ms)
 {
     uint32_t elapsed = now_ms - app->now;
@@ -791,6 +816,14 @@ void app_tick(App *app, uint32_t now_ms)
     }
     if (animate(app_view(app))) {
         app->dirty = true;
+    }
+    ViewKind kind = (ViewKind)app_view(app)->kind;
+    if (kind == VIEW_SETTINGS || kind == VIEW_BLUETOOTH) {
+        uint32_t signature = wireless_signature();
+        if (signature != app->wireless_seen) {
+            app->wireless_seen = signature;
+            app->dirty = true;
+        }
     }
     expire(app, &app->volume_until);
     expire(app, &app->toast_until);

@@ -19,6 +19,7 @@ SOURCES = {
     "test_battery": ["ui/battery.c"],
     "test_usb_device": ["usb/usb_device.c"],
     "test_msc": ["usb/msc.c"],
+    "test_bt_link": ["bt/bt_link.c"],
 }
 
 
@@ -31,7 +32,7 @@ def main():
         subprocess.run([sys.executable, "-m", "ziglang", "cc", "-std=c11", "-O1", "-Wall",
                         "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-trap=all",
                         f"-I{ROOT / 'src' / 'ui'}", f"-I{ROOT / 'src' / 'fs'}", f"-I{ROOT / 'src' / 'media'}",
-                        f"-I{ROOT / 'src' / 'usb'}", "-o", str(exe), str(test), *sources],
+                        f"-I{ROOT / 'src' / 'usb'}", f"-I{ROOT / 'src' / 'bt'}", "-o", str(exe), str(test), *sources],
                        check=True)
         result = subprocess.run([str(exe)], capture_output=True, text=True)
         print(f"{test.stem}: {result.stdout.strip()}")

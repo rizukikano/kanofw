@@ -1,5 +1,6 @@
 #include "device.h"
 #include "format.h"
+#include "wireless.h"
 
 #include "ui.h"
 
@@ -20,7 +21,8 @@ enum {
     SETTING_ROW = 56,
     INFO_ROW = 30,
     EQ_ROW = 40,
-    USB_ROW = 50
+    USB_ROW = 50,
+    WIRELESS_ROW = 40
 };
 
 static int chip_row(Ui *ui, const char *const *labels, const int *actions, int count, int selected)
@@ -387,6 +389,102 @@ static void usb_row(Ui *ui, int y)
              "Plug into a computer, then tap", COLOR_TEXT_2, screen.w - 20);
 }
 
+static void info_row(Ui *ui, int y, const char *label, const char *value);
+
+static const char *wireless_text(WirelessState state, char *name, int capacity)
+{
+    switch (state) {
+    case WIRELESS_OFF:
+        return "Off";
+    case WIRELESS_STARTING:
+        return "Starting";
+    case WIRELESS_READY:
+        return "On";
+    case WIRELESS_SCANNING:
+        return "Searching";
+    case WIRELESS_CONNECTING:
+        return "Connecting";
+    case WIRELESS_CONNECTED:
+        return wireless_connected_name(name, capacity) ? name : "Connected";
+    default:
+        return "Not responding";
+    }
+}
+
+static void wireless_row(Ui *ui, int y, int value, const char *label, const char *right,
+                         uint16_t right_color)
+{
+    Rect screen;
+    bool focused;
+    Rect rect = {MARGIN, y, SCREEN_W - 2 * MARGIN, WIRELESS_ROW};
+    if (!ui_item(ui, rect, -1, ITEM_SETTING, value, &screen, &focused)) {
+        return;
+    }
+    if (focused) {
+        gfx_round_rect(ui->canvas, screen, 10, COLOR_ROW_FOCUS);
+    }
+    int right_width = gfx_text_width(&FONT_BODY, right);
+    int label_width = screen.w - 24 - (right_width < 110 ? right_width : 110);
+    gfx_text(ui->canvas, &FONT_TITLE, screen.x + 10, screen.y + 10, label, COLOR_TEXT, label_width);
+    gfx_text_right(ui->canvas, &FONT_BODY, screen.x + screen.w - 10, screen.y + 12, right,
+                   right_color);
+}
+
+static void bluetooth_settings_row(Ui *ui, int y)
+{
+    char name[WIRELESS_NAME_BYTES];
+    WirelessState state = wireless_state();
+    wireless_row(ui, y, SETTING_BT_OPEN, "Bluetooth", wireless_text(state, name, sizeof name),
+                 state == WIRELESS_CONNECTED ? COLOR_ACCENT : COLOR_TEXT_2);
+}
+
+static void build_bluetooth(Ui *ui)
+{
+    int y = 6;
+    Rect screen;
+    if (ui_deco(ui, (Rect){MARGIN, y, SCREEN_W - 2 * MARGIN, FONT_DISPLAY.line_height}, -1,
+                &screen)) {
+        gfx_text(ui->canvas, &FONT_DISPLAY, screen.x, screen.y, "Bluetooth", COLOR_TEXT, screen.w);
+    }
+    y += FONT_DISPLAY.line_height + 10;
+    char name[WIRELESS_NAME_BYTES];
+    WirelessState state = wireless_state();
+    bool on = state != WIRELESS_OFF && state != WIRELESS_NO_REPLY;
+    wireless_row(ui, y, SETTING_BT_POWER, "Bluetooth",
+                 state == WIRELESS_NO_REPLY ? "Not responding" : on ? "On" : "Off",
+                 on ? COLOR_ACCENT : COLOR_TEXT_2);
+    y += WIRELESS_ROW + 4;
+    if (on) {
+        wireless_row(ui, y, SETTING_BT_SCAN, "Search for devices",
+                     state == WIRELESS_SCANNING ? "Searching" : "", COLOR_TEXT_2);
+        y += WIRELESS_ROW + 4;
+        const char *status = wireless_failed() ? "Could not connect"
+                             : state == WIRELESS_CONNECTING ? "Connecting..."
+                             : state == WIRELESS_CONNECTED
+                                 ? wireless_text(state, name, sizeof name)
+                                 : NULL;
+        if (status != NULL) {
+            info_row(ui, y, wireless_failed() || state == WIRELESS_CONNECTING ? "Status" : "Connected to",
+                     status);
+            y += INFO_ROW;
+        }
+        int count = wireless_list_count();
+        if (count > 0) {
+            y += 4;
+            ui_section(ui, y, "Devices");
+            y += SECTION_GAP;
+        }
+        for (int index = 0; index < count; index++) {
+            WirelessEntry entry = wireless_list_entry(index);
+            wireless_row(ui, y, SETTING_BT_DEVICE + index, entry.name,
+                         entry.connected ? "Connected" : entry.saved ? "Saved" : "",
+                         entry.connected ? COLOR_ACCENT : COLOR_TEXT_2);
+            y += WIRELESS_ROW;
+        }
+    }
+    bottom_padding(ui, y + 8);
+}
+
 static void info_row(Ui *ui, int y, const char *label, const char *value)
 {
     Rect screen;
@@ -405,6 +503,8 @@ static void build_settings(Ui *ui)
     y += SETTING_ROW + 6;
     eq_row(ui, y);
     y += EQ_ROW + 6;
+    bluetooth_settings_row(ui, y);
+    y += WIRELESS_ROW + 6;
     usb_row(ui, y);
     y += USB_ROW + 8;
     ui_section(ui, y, "Battery");
@@ -454,6 +554,9 @@ void screen_build(Ui *ui)
         break;
     case VIEW_SETTINGS:
         build_settings(ui);
+        break;
+    case VIEW_BLUETOOTH:
+        build_bluetooth(ui);
         break;
     default:
         break;

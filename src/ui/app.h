@@ -32,6 +32,7 @@ typedef enum ViewKind {
     VIEW_ARTIST,
     VIEW_TRACKS,
     VIEW_SETTINGS,
+    VIEW_BLUETOOTH,
     VIEW_PLAYER
 } ViewKind;
 
@@ -80,6 +81,7 @@ typedef struct App {
     uint32_t toast_until;
     char toast[APP_TOAST_LENGTH];
     uint32_t shown_second;
+    uint32_t wireless_seen;
     bool dirty;
     bool save_wanted;
     bool resume_pending;

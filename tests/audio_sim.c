@@ -62,3 +62,60 @@ void audio_set_eq(int preset)
 {
     (void)preset;
 }
+
+#include "wireless.h"
+
+static bool wireless_on = true;
+static int connected_entry = 0;
+
+void wireless_set_power(bool on)
+{
+    wireless_on = on;
+}
+
+WirelessState wireless_state(void)
+{
+    return !wireless_on ? WIRELESS_OFF : connected_entry >= 0 ? WIRELESS_CONNECTED : WIRELESS_READY;
+}
+
+bool wireless_failed(void)
+{
+    return false;
+}
+
+void wireless_scan(void)
+{
+}
+
+int wireless_list_count(void)
+{
+    return wireless_on ? 3 : 0;
+}
+
+WirelessEntry wireless_list_entry(int index)
+{
+    static const char *const NAMES[3] = {"WH-1000XM5", "JBL Flip 6", "Soundcore Liberty 4"};
+    WirelessEntry entry = {{0}, index < 2, index == connected_entry};
+    const char *name = NAMES[index];
+    for (int position = 0; name[position] != '\0'; position++) {
+        entry.name[position] = name[position];
+    }
+    return entry;
+}
+
+void wireless_choose(int index)
+{
+    connected_entry = connected_entry == index ? -1 : index;
+}
+
+bool wireless_connected_name(char *name, int capacity)
+{
+    if (connected_entry < 0) {
+        return false;
+    }
+    WirelessEntry entry = wireless_list_entry(connected_entry);
+    for (int position = 0; position < capacity; position++) {
+        name[position] = entry.name[position];
+    }
+    return true;
+}

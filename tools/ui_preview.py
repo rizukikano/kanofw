@@ -42,6 +42,7 @@ SCENARIOS = [
      "shot:21_cjk_player"],
     ["back", "w:2", "ok", "w:1", "ok", "w:3", "shot:22_cjk_artists"],
     ["back", "w:3", "ok", "shot:24_settings", "ok", "w:-4", "shot:25_settings_adjust", "ok", "w:1", "ok", "shot:26_settings_eq"],
+    ["back", "w:3", "ok", "w:2", "ok", "shot:27_bluetooth", "w:3", "shot:28_bluetooth_devices"],
 ]
 
 

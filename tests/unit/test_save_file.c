@@ -119,6 +119,31 @@ static void stored_state_loads_back_after_a_restart(void)
     CHECK_EQ(image.likes[SAVE_MAX_LIKES - 1], 1000 + (SAVE_MAX_LIKES - 1) * 7);
 }
 
+static void saved_devices_survive_a_restart_next_to_a_full_likes_list(void)
+{
+    SaveFile file = fresh();
+    save_file_load(&file, &image);
+    fill(4, SAVE_MAX_LIKES);
+    image.bluetooth_on = 1;
+    image.device_count = SAVE_MAX_DEVICES;
+    for (int device = 0; device < SAVE_MAX_DEVICES; device++) {
+        for (int byte = 0; byte < SAVE_ADDRESS_BYTES; byte++) {
+            image.devices[device].address[byte] = (uint8_t)(device * 16 + byte);
+        }
+        memset(image.devices[device].name, 'a' + device, SAVE_NAME_BYTES - 1);
+    }
+    CHECK(save_file_store(&file, &image));
+    SaveFile again = reopened();
+    memset(&image, 0, sizeof image);
+    CHECK(save_file_load(&again, &image));
+    CHECK_EQ(image.bluetooth_on, 1);
+    CHECK_EQ(image.device_count, SAVE_MAX_DEVICES);
+    CHECK_EQ(image.devices[5].address[5], 85);
+    CHECK_EQ(image.devices[3].name[0], 'd');
+    CHECK_EQ(image.devices[5].name[SAVE_NAME_BYTES - 1], 0);
+    CHECK_EQ(image.like_count, SAVE_MAX_LIKES);
+}
+
 static void the_newest_of_several_saves_wins(void)
 {
     SaveFile file = fresh();
@@ -201,6 +226,7 @@ int main(void)
 {
     an_empty_file_has_nothing_to_load();
     stored_state_loads_back_after_a_restart();
+    saved_devices_survive_a_restart_next_to_a_full_likes_list();
     the_newest_of_several_saves_wins();
     a_save_cut_short_keeps_the_previous_state();
     a_write_the_card_garbled_is_reported_and_ignored_on_load();

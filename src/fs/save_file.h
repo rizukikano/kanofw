@@ -9,8 +9,16 @@ enum {
     SAVE_SLOTS = 2,
     SAVE_FILE_SECTORS = SAVE_SLOT_SECTORS * SAVE_SLOTS,
     SAVE_FILE_BYTES = SAVE_FILE_SECTORS * SAVE_SECTOR_BYTES,
-    SAVE_MAX_LIKES = 1016
+    SAVE_MAX_LIKES = 960,
+    SAVE_MAX_DEVICES = 6,
+    SAVE_ADDRESS_BYTES = 6,
+    SAVE_NAME_BYTES = 24
 };
+
+typedef struct SavedDevice {
+    uint8_t address[SAVE_ADDRESS_BYTES];
+    char name[SAVE_NAME_BYTES];
+} SavedDevice;
 
 typedef struct SavedImage {
     uint32_t magic;
@@ -27,6 +35,11 @@ typedef struct SavedImage {
     uint8_t eq_preset;
     uint8_t spare;
     uint32_t likes[SAVE_MAX_LIKES];
+    uint8_t bluetooth_on;
+    uint8_t device_count;
+    uint8_t spare_words[2];
+    SavedDevice devices[SAVE_MAX_DEVICES];
+    uint8_t reserved[40];
 } SavedImage;
 
 typedef struct SaveDevice {

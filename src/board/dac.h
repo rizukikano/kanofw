@@ -27,3 +27,5 @@ void i2s_push(uint32_t word);
 void i2s_start_dma(void);
 void i2s_stop_dma(void);
 bool i2s_take_underrun(void);
+
+void dac_route_bluetooth(bool to_module);

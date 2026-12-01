@@ -23,7 +23,7 @@ static const uint16_t GENRE_COLORS[PALETTE_SIZE] = {
 #define NAME_POOL_SECTION
 #endif
 
-#define NAME_POOL_BYTES 0x24000u
+#define NAME_POOL_BYTES 0x20000u
 
 static LibraryIndex data;
 static Fat *card;

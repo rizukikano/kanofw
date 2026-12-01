@@ -60,7 +60,11 @@ typedef enum Action {
 typedef enum Setting {
     SETTING_BRIGHTNESS,
     SETTING_EQ,
-    SETTING_USB
+    SETTING_USB,
+    SETTING_BT_OPEN,
+    SETTING_BT_POWER,
+    SETTING_BT_SCAN,
+    SETTING_BT_DEVICE = 100
 } Setting;
 
 typedef enum Control {
