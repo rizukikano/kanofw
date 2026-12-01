@@ -245,6 +245,12 @@ file every start scans, and titles share the 64 KB with the other names, so a la
 short ("Library full: first N songs"). Only the sectors that already belong to the file are
 written. The file is checked when read; a damaged or half-written one is ignored.
 
+Settings → **Rescan SD card** reads the card again, ignoring the saved library, and writes a new
+one. Use it when a change was not noticed, for example a song whose tags you edited without changing
+its size or date. Playback stops, the screen shows "Loading music..." until the scan is done (a few
+seconds for a small library, longer for thousands of songs), and the player opens on its start
+screen with an empty queue; likes, presets and settings are kept.
+
 ## Saved settings
 
 Copy `out/sdcard/kanofw.sav` (8 KB, made by `build.py`) to the root of the SD card once. The firmware

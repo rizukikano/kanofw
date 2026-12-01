@@ -432,6 +432,16 @@ static void draw_usb_trace(void)
     lcd_draw_text(10, 232, line, 0xFFFF, 0);
 }
 
+static void start_app(void)
+{
+    load_library();
+    app_init(&app, millis());
+    if (save_file_load(&save_file, &saved_image)) {
+        app_import(&app, &saved_image);
+        wireless_import(&saved_image);
+    }
+}
+
 static void run_usb_transfer(void)
 {
     if (!usb_cable_present()) {
@@ -478,12 +488,7 @@ static void run_usb_transfer(void)
         usb_stop();
     }
     usb_screen("Updating library...", "");
-    load_library();
-    app_init(&app, millis());
-    if (save_file_load(&save_file, &saved_image)) {
-        app_import(&app, &saved_image);
-        wireless_import(&saved_image);
-    }
+    start_app();
     while (keys_poll().ok) {
     }
     ok_button = (ButtonGesture){0};
@@ -594,16 +599,19 @@ static void watch_power(uint32_t now)
     }
 }
 
+static void rescan_card(void)
+{
+    save_state();
+    playback_shutdown();
+    library_view_force_rescan();
+    start_app();
+}
+
 int main(void)
 {
     board_init();
     keys_init();
-    load_library();
-    app_init(&app, millis());
-    if (save_file_load(&save_file, &saved_image)) {
-        app_import(&app, &saved_image);
-        wireless_import(&saved_image);
-    }
+    start_app();
     render_frame();
     lcd_backlight(true);
     last_input_ms = millis();
@@ -622,6 +630,8 @@ int main(void)
             run_usb_transfer();
         } else if (usb_request == APP_USB_DAC) {
             run_usb_dac();
+        } else if (usb_request == APP_RESCAN) {
+            rescan_card();
         }
         if (usb_request != APP_USB_NONE) {
             last_input_ms = millis();

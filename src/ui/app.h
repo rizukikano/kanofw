@@ -24,7 +24,8 @@ enum {
 typedef enum AppUsb {
     APP_USB_NONE,
     APP_USB_STORAGE,
-    APP_USB_DAC
+    APP_USB_DAC,
+    APP_RESCAN
 } AppUsb;
 
 typedef enum AppKey {

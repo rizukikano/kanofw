@@ -693,6 +693,8 @@ static void activate(App *app, const Item *item)
             wireless_scan();
         } else if (item->value == SETTING_USB || item->value == SETTING_USB_DAC) {
             app->usb_requested = item->value == SETTING_USB ? APP_USB_STORAGE : APP_USB_DAC;
+        } else if (item->value == SETTING_RESCAN) {
+            app->usb_requested = APP_RESCAN;
         } else if (item->value >= SETTING_EQ_BAND) {
             int band = item->value - SETTING_EQ_BAND;
             app->eq_field = app->eq_band == band ? (uint8_t)((app->eq_field + 1) % EQ_FIELDS) : 1;

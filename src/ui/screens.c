@@ -721,8 +721,8 @@ static void build_diagnostics(Ui *ui)
     }
     info_row(ui, y, "Output", text);
     y += INFO_ROW;
-    text_format(text, sizeof text, "%u%% (card %u%%)%s", (unsigned)audio->decode_percent,
-                (unsigned)audio->card_percent, audio->core1 ? " core 1" : "");
+    text_format(text, sizeof text, audio->core1 ? "%u%% core 1" : "%u%% (card %u%%)",
+                (unsigned)audio->decode_percent, (unsigned)audio->card_percent);
     info_row(ui, y, "Decode load", text);
     y += INFO_ROW;
     text_format(text, sizeof text, "%u MHz", (unsigned)audio->cpu_mhz);
@@ -768,6 +768,8 @@ static void build_settings(Ui *ui)
                  COLOR_TEXT);
     y += WIRELESS_ROW + 6;
     wireless_row(ui, y, SETTING_DIAGNOSTICS_OPEN, "Diagnostics and stopwatch", "", COLOR_TEXT_2);
+    y += WIRELESS_ROW + 6;
+    wireless_row(ui, y, SETTING_RESCAN, "Rescan SD card", "", COLOR_TEXT_2);
     y += WIRELESS_ROW + 8;
     y = power_rows(ui, y);
     ui_section(ui, y, "Battery");

@@ -41,6 +41,7 @@ static CachedTitle title_cache[TITLE_CACHE];
 static uint32_t title_clock;
 static LibraryDevice title_device;
 static bool titles_on_card;
+static bool force_scan;
 static char *scratch;
 static uint32_t scratch_bytes;
 
@@ -95,10 +96,17 @@ static void scan(Fat *fat, char *titles, uint32_t titles_size, IndexProgress pro
     }
 }
 
+void library_view_force_rescan(void)
+{
+    force_scan = true;
+}
+
 LibraryLoad library_view_load(Fat *fat, const LibraryDevice *saved, IndexProgress progress,
                               void *context)
 {
     card = fat;
+    bool reuse_saved = !force_scan;
+    force_scan = false;
     covers_reset();
     titles_on_card = false;
     for (int entry = 0; entry < TITLE_CACHE; entry++) {
@@ -114,7 +122,7 @@ LibraryLoad library_view_load(Fat *fat, const LibraryDevice *saved, IndexProgres
         saved->sectors >= LIBRARY_FILE_BYTES / LIBRARY_SECTOR_BYTES) {
         title_device = *saved;
         data.titles = NULL;
-        titles_on_card = library_file_load(&data, index_signature(fat), saved);
+        titles_on_card = reuse_saved && library_file_load(&data, index_signature(fat), saved);
         if (titles_on_card) {
             return (LibraryLoad){true, data.truncated, data.track_count, LIBRARY_LOADED};
         }

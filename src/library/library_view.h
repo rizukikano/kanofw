@@ -20,6 +20,7 @@ typedef struct LibraryLoad {
     LibrarySaved saved;
 } LibraryLoad;
 
+void library_view_force_rescan(void);
 uint32_t library_view_memory_needed(void);
 void library_view_set_memory(void *memory, uint32_t bytes);
 void library_view_set_scratch(void *memory, uint32_t bytes);
