@@ -12,10 +12,13 @@ TOOLCHAINS = ROOT.parent / "toolchains"
 BUILD = ROOT / "build"
 OUT = ROOT / "out"
 SOURCE_DIRS = ["board", "bt", "fs", "library", "media", "ui", "usb"]
-FLAGS = ["-std=c11", "-mcpu=cortex-m3", "-mthumb", "-O2", "-Wall", "-Wextra", "-Werror",
+FLAGS = ["-std=c11", "-mcpu=cortex-m3", "-mthumb", "-Wall", "-Wextra", "-Werror",
          "-ffreestanding", "-fno-builtin", "-fno-common", "-fno-tree-loop-distribute-patterns",
          "-ffunction-sections", "-fdata-sections", "-fno-unwind-tables",
          "-fno-asynchronous-unwind-tables"]
+FAST_SOURCES = {"board/lcd.c", "board/memory.c", "board/playback.c", "board/sdmmc.c", "fs/fat.c",
+                "media/eq.c", "media/flac.c", "media/jpeg.c", "media/mp3.c", "media/pcm_ring.c",
+                "media/png.c", "ui/gfx.c"}
 LINK_FLAGS = ["-nostdlib", "-Wl,--gc-sections", f"-Wl,-T,{ROOT / 'link.ld'}"]
 
 
@@ -36,8 +39,17 @@ def main():
     elf = BUILD / "neofw.elf"
     sources = sorted(path for name in SOURCE_DIRS for path in (ROOT / "src" / name).glob("*.c"))
     includes = [f"-I{ROOT / 'src' / name}" for name in SOURCE_DIRS]
-    subprocess.run([str(gcc), *FLAGS, *includes, *LINK_FLAGS, f"-Wl,-Map,{BUILD / 'neofw.map'}",
-                    "-o", str(elf), *map(str, sources), "-lgcc"], check=True)
+    objects = []
+    for source in sources:
+        name = source.relative_to(ROOT / "src").as_posix()
+        speed = "-O2" if name in FAST_SOURCES else "-Os"
+        target = BUILD / "objects" / (name.replace("/", "_") + ".o")
+        target.parent.mkdir(exist_ok=True)
+        subprocess.run([str(gcc), *FLAGS, speed, *includes, "-c", str(source), "-o", str(target)],
+                       check=True)
+        objects.append(target)
+    subprocess.run([str(gcc), *FLAGS, *LINK_FLAGS, f"-Wl,-Map,{BUILD / 'neofw.map'}",
+                    "-o", str(elf), *map(str, objects), "-lgcc"], check=True)
     subprocess.run([str(gcc.with_name("arm-none-eabi-size.exe")), "-A", str(elf)], check=True)
     suffix = "_standalone" if args.standalone else ""
     image = OUT / f"DP3_V{args.version}{suffix}.IMG"

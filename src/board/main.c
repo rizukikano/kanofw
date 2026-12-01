@@ -433,6 +433,84 @@ static void run_usb_transfer(void)
     app.dirty = true;
 }
 
+static void receive_usb_audio(UsbAudioFormat format, const uint8_t *packet, uint32_t length)
+{
+    int frames = usb_audio_unpack(format, packet, length, playback_stream_left(),
+                                  playback_stream_right(), USB_AUDIO_MAX_FRAMES);
+    playback_stream_write(frames, usb_audio_correction(playback_stream_queued(), format.rate),
+                          usb_audio_target_frames(format.rate));
+}
+
+static void show_dac_status(const UsbAudioFormat *format)
+{
+    char line[40];
+    lcd_fill_rect(0, 150, LCD_WIDTH, 60, 0);
+    if (format != NULL) {
+        text_format(line, sizeof line, "%u Hz  %u-bit", (unsigned)format->rate,
+                    (unsigned)format->bits);
+        lcd_draw_text(20, 152, line, 0xFFFF, 0);
+    } else {
+        lcd_draw_text(20, 152, "Waiting for sound", 0xFFFF, 0);
+    }
+    text_format(line, sizeof line, "Volume %u", (unsigned)app.player.volume);
+    lcd_draw_text(20, 176, line, 0xFFFF, 0);
+}
+
+static void run_usb_dac(void)
+{
+    if (!usb_cable_present()) {
+        app_notify(&app, "Connect the USB cable first");
+        return;
+    }
+    save_state();
+    playback_shutdown();
+    usb_screen("USB DAC", "Hold OK to finish");
+    if (!usb_start_audio(receive_usb_audio)) {
+        usb_screen("USB did not start", "");
+        delay_ms(USB_MESSAGE_MS);
+    } else {
+        UsbAudioFormat active = {0, 0};
+        uint32_t ok_since = 0;
+        bool ok_down = false;
+        show_dac_status(NULL);
+        while (usb_cable_present()) {
+            usb_poll();
+            playback_service();
+            wireless_service();
+            UsbAudioFormat format = {0, 0};
+            bool streaming = usb_audio_stream(&format);
+            if (format.rate != active.rate || format.bits != active.bits) {
+                active = format;
+                if (streaming && !playback_stream_open(format.rate, format.bits)) {
+                    active = (UsbAudioFormat){0, 0};
+                }
+                show_dac_status(streaming ? &format : NULL);
+            }
+            uint32_t now = millis();
+            Keys keys = keys_poll();
+            int change = (repeat_button_update(&volume_up, keys.volume_up, now) ? 1 : 0) -
+                         (repeat_button_update(&volume_down, keys.volume_down, now) ? 1 : 0);
+            if (change != 0) {
+                app_key(&app, APP_KEY_VOLUME, change);
+                show_dac_status(active.rate != 0 ? &active : NULL);
+            }
+            if (keys.ok && !ok_down) {
+                ok_since = now;
+            }
+            ok_down = keys.ok;
+            if (ok_down && now - ok_since >= USB_EXIT_HOLD_MS) {
+                break;
+            }
+        }
+        usb_stop();
+    }
+    playback_shutdown();
+    while (keys_poll().ok) {
+    }
+    ok_button = (ButtonGesture){0};
+    app.dirty = true;
+}
+
 int main(void)
 {
     board_init();
@@ -465,8 +543,11 @@ int main(void)
         app_tick(&app, millis());
         service_region = "save";
         save_when_due(millis());
-        if (app_take_usb_request(&app)) {
+        int usb_request = app_take_usb_request(&app);
+        if (usb_request == APP_USB_STORAGE) {
             run_usb_transfer();
+        } else if (usb_request == APP_USB_DAC) {
+            run_usb_dac();
         }
         if (!screen_off && app_wants_frame(&app)) {
             service_region = "draw";

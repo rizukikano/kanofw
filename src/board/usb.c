@@ -40,6 +40,14 @@
 #define GINT_ENUMERATION_DONE (1u << 13)
 #define GINT_IN_ENDPOINT (1u << 18)
 #define GINT_OUT_ENDPOINT (1u << 19)
+#define GINT_INCOMPLETE_ISO_OUT (1u << 21)
+#define DSTS 0x808u
+#define DSTS_ODD_FRAME (1u << 8)
+#define EP_SET_EVEN_FRAME (1u << 28)
+#define EP_SET_ODD_FRAME (1u << 29)
+#define EP_ODD_FRAME (1u << 16)
+#define EP_ISO_ACTIVE 0x00048000u
+#define EP_MAX_PACKET_MASK 0x7FFu
 #define GINTMSK_VALUE 0xC00C3C10u
 #define DCFG_CLEARED_BITS 0x7F3u
 #define DCFG_FULL_SPEED 0x1u
@@ -92,6 +100,7 @@ enum {
     PACKET_SETUP_DATA = 6,
     BULK = 1,
     PACKET_WORDS = USB_PACKET / 4,
+    AUDIO_WORDS = (USB_AUDIO_MAX_PACKET + 3) / 4,
     RESET_TIMEOUT_MS = 100,
     SPACE_TIMEOUT_MS = 100,
     PHY_SETTLE_US = 5,
@@ -114,7 +123,9 @@ static const GrfWrite PHY_OFF[] = {
 
 static Msc msc;
 static uint32_t setup_words[2];
-static uint32_t packet_words[PACKET_WORDS];
+static uint32_t packet_words[AUDIO_WORDS];
+static UsbAudio audio;
+static UsbAudioSink audio_sink;
 static uint32_t in_words[PACKET_WORDS];
 static bool setup_pending;
 static bool configured;
@@ -315,6 +326,45 @@ static void send_control(const uint8_t *bytes, uint32_t length)
     send(0, bytes + sent, length - sent);
 }
 
+static uint32_t next_frame_parity(void)
+{
+    return (usb_read(DSTS) & DSTS_ODD_FRAME) != 0 ? EP_SET_EVEN_FRAME : EP_SET_ODD_FRAME;
+}
+
+static void arm_audio_out(void)
+{
+    uint32_t control = usb_read(out_control(BULK)) & ~EP_MAX_PACKET_MASK;
+    usb_write(out_control(BULK) + 0x10u, ONE_PACKET | USB_AUDIO_MAX_PACKET);
+    usb_write(out_control(BULK),
+              control | USB_AUDIO_MAX_PACKET | EP_ENABLE | EP_CLEAR_NAK | next_frame_parity());
+}
+
+static void start_audio_stream(void)
+{
+    UsbAudioFormat format;
+    if (usb_audio_format(&audio, &format) && (usb_read(out_control(BULK)) & EP_ENABLE) == 0) {
+        arm_audio_out();
+    }
+}
+
+static void activate_audio(void)
+{
+    usb_write(out_control(BULK), USB_AUDIO_MAX_PACKET | EP_ISO_ACTIVE);
+    set_bits(DAINTMSK, DAINT_EP1);
+    set_bits(GINTMSK, GINT_INCOMPLETE_ISO_OUT);
+}
+
+static void retry_missed_audio_frame(void)
+{
+    uint32_t control = usb_read(out_control(BULK));
+    bool odd_now = (usb_read(DSTS) & DSTS_ODD_FRAME) != 0;
+    bool armed_for_now = ((control & EP_ODD_FRAME) != 0) == odd_now;
+    if ((control & EP_ENABLE) != 0 && armed_for_now) {
+        usb_write(out_control(BULK), control | next_frame_parity());
+    }
+    usb_write(GINTSTS, GINT_INCOMPLETE_ISO_OUT);
+}
+
 static void activate_bulk(void)
 {
     uint32_t tx_fifo = dedicated_fifos ? 1u << EP_TX_FIFO_SHIFT : 0;
@@ -344,9 +394,14 @@ static void apply(UsbReply reply)
         break;
     case USB_ACTION_CONFIGURE:
         configured = reply.value == 1;
-        if (configured) {
+        if (configured && audio_sink != NULL) {
+            activate_audio();
+        } else if (configured) {
             activate_bulk();
         }
+        break;
+    case USB_ACTION_STREAM:
+        start_audio_stream();
         break;
     case USB_ACTION_CLEAR_HALT:
         clear_halt(reply.value);
@@ -365,7 +420,7 @@ static void process_setup(void)
     UsbSetup setup = usb_setup_parse((const uint8_t *)setup_words);
     trace.setups++;
     trace.last_request = setup.request;
-    UsbReply reply = usb_device_setup(setup);
+    UsbReply reply = audio_sink != NULL ? usb_audio_setup(&audio, setup) : usb_device_setup(setup);
     setup_pending = false;
     apply(reply);
     if (reply.kind == USB_REPLY_STALL) {
@@ -406,6 +461,7 @@ static void handle_reset(void)
     configured = false;
     in_busy = false;
     msc_reset(&msc);
+    usb_audio_reset(&audio);
     arm_setup();
     usb_write(GINTSTS, GINT_USB_RESET);
 }
@@ -420,9 +476,16 @@ static void handle_receive(void)
         read_fifo(setup_words, 2, count);
         setup_pending = true;
     } else if (type == PACKET_OUT_DATA) {
-        read_fifo(packet_words, PACKET_WORDS, count);
-        uint32_t length = count < USB_PACKET ? count : USB_PACKET;
+        read_fifo(packet_words, AUDIO_WORDS, count);
         const uint8_t *bytes = (const uint8_t *)packet_words;
+        UsbAudioFormat format;
+        if (audio_sink != NULL) {
+            if (endpoint == BULK && count <= USB_AUDIO_MAX_PACKET && usb_audio_format(&audio, &format)) {
+                audio_sink(format, bytes, count);
+            }
+            return;
+        }
+        uint32_t length = count < USB_PACKET ? count : USB_PACKET;
         if (endpoint == BULK && length == 31 && bytes[0] == 'U' && bytes[1] == 'S') {
             trace.commands++;
             trace.last_opcode = bytes[15];
@@ -447,7 +510,9 @@ static void handle_out_endpoints(void)
     if ((pending & (1u << (16 + BULK))) != 0) {
         uint32_t events = usb_read(out_control(BULK) + 0x08u);
         usb_write(out_control(BULK) + 0x08u, events);
-        if ((events & EP_INT_TRANSFER_DONE) != 0) {
+        if ((events & EP_INT_TRANSFER_DONE) != 0 && audio_sink != NULL) {
+            start_audio_stream();
+        } else if ((events & EP_INT_TRANSFER_DONE) != 0) {
             arm_bulk_out();
         }
     }
@@ -470,7 +535,7 @@ static void handle_in_endpoints(void)
 
 static void pump_bulk_in(void)
 {
-    if (!configured || in_busy) {
+    if (!configured || in_busy || audio_sink != NULL) {
         return;
     }
     if (msc_take_stall_in(&msc)) {
@@ -488,9 +553,30 @@ static void pump_bulk_in(void)
     }
 }
 
+static bool connect(void);
+
+bool usb_start_audio(UsbAudioSink sink)
+{
+    audio_sink = sink;
+    usb_audio_reset(&audio);
+    msc_init(&msc, (MscDisk){0});
+    return connect();
+}
+
+bool usb_audio_stream(UsbAudioFormat *format)
+{
+    return running && configured && audio_sink != NULL && usb_audio_format(&audio, format);
+}
+
 bool usb_start(MscDisk disk)
 {
+    audio_sink = NULL;
     msc_init(&msc, disk);
+    return connect();
+}
+
+static bool connect(void)
+{
     configured = false;
     in_busy = false;
     setup_pending = false;
@@ -527,6 +613,9 @@ void usb_poll(void)
     }
     if ((events & GINT_IN_ENDPOINT) != 0) {
         handle_in_endpoints();
+    }
+    if ((events & GINT_INCOMPLETE_ISO_OUT) != 0 && audio_sink != NULL) {
+        retry_missed_audio_frame();
     }
     pump_bulk_in();
 }

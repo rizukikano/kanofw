@@ -353,21 +353,20 @@ static void brightness_row(Ui *ui, int y)
     }
 }
 
-static void usb_row(Ui *ui, int y)
+static void usb_row(Ui *ui, int y, int setting, const char *title, const char *hint)
 {
     Rect screen;
     bool focused;
     Rect rect = {MARGIN, y, SCREEN_W - 2 * MARGIN, USB_ROW};
-    if (!ui_item(ui, rect, -1, ITEM_SETTING, SETTING_USB, &screen, &focused)) {
+    if (!ui_item(ui, rect, -1, ITEM_SETTING, setting, &screen, &focused)) {
         return;
     }
     if (focused) {
         gfx_round_rect(ui->canvas, screen, 10, COLOR_ROW_FOCUS);
     }
-    gfx_text(ui->canvas, &FONT_TITLE, screen.x + 10, screen.y + 8, "USB file transfer", COLOR_TEXT,
-             0);
-    gfx_text(ui->canvas, &FONT_SMALL, screen.x + 10, screen.y + 30,
-             "Plug into a computer, then tap", COLOR_TEXT_2, screen.w - 20);
+    gfx_text(ui->canvas, &FONT_TITLE, screen.x + 10, screen.y + 8, title, COLOR_TEXT, 0);
+    gfx_text(ui->canvas, &FONT_SMALL, screen.x + 10, screen.y + 30, hint, COLOR_TEXT_2,
+             screen.w - 20);
 }
 
 static void info_row(Ui *ui, int y, const char *label, const char *value);
@@ -553,7 +552,9 @@ static void build_settings(Ui *ui)
     y += WIRELESS_ROW + 6;
     bluetooth_settings_row(ui, y);
     y += WIRELESS_ROW + 6;
-    usb_row(ui, y);
+    usb_row(ui, y, SETTING_USB, "USB file transfer", "Plug into a computer, then tap");
+    y += USB_ROW + 4;
+    usb_row(ui, y, SETTING_USB_DAC, "USB DAC", "Play the computer's sound here");
     y += USB_ROW + 8;
     ui_section(ui, y, "Battery");
     y += SECTION_GAP;

@@ -77,6 +77,7 @@ static uint32_t buffer_dropouts;
 static uint32_t fifo_dropouts;
 static int volume_level;
 static bool bluetooth_active;
+static bool streaming;
 static uint32_t bluetooth_gain;
 static uint8_t target_volume;
 static uint8_t applied_volume;
@@ -447,7 +448,7 @@ void audio_set_volume(int volume)
         change_bluetooth_gain(pcm_gain_for_level(volume, VOLUME_MAX));
         return;
     }
-    if (output_up && !paused && playing) {
+    if (output_up && !paused && (playing || streaming)) {
         applied_volume = target_volume;
         dac_set_volume_value(target_volume);
     }
@@ -482,8 +483,84 @@ void audio_set_eq(const EqSettings *settings)
     eq_configure(&eq, &eq_settings, track_rate);
 }
 
+bool playback_stream_open(uint32_t rate, uint8_t bits)
+{
+    playing = false;
+    paused = false;
+    decoding_done = true;
+    pending_count = 0;
+    if (memory == NULL || !dac_supports_rate(rate)) {
+        return false;
+    }
+    if (!output_up || output_rate != rate) {
+        close_output();
+        if (!open_output(rate)) {
+            return false;
+        }
+    } else {
+        pcm_ring_flush(&ring, read_frame());
+    }
+    streaming = true;
+    track_rate = rate;
+    track_bits = bits;
+    shift = 32 - bits;
+    eq_configure(&eq, &eq_settings, rate);
+    if (!bluetooth_active) {
+        ramp_volume(target_volume);
+    }
+    return true;
+}
+
+int32_t *playback_stream_left(void)
+{
+    return memory->left;
+}
+
+int32_t *playback_stream_right(void)
+{
+    return memory->right;
+}
+
+uint32_t playback_stream_queued(void)
+{
+    return ring.queued;
+}
+
+static void write_silence(uint32_t frames)
+{
+    static const int32_t QUIET[64];
+    while (frames > 0) {
+        uint32_t step = frames < 64 ? frames : 64;
+        if (pcm_ring_write(&ring, QUIET, QUIET, step, 0) < step) {
+            return;
+        }
+        frames -= step;
+    }
+}
+
+void playback_stream_write(int frames, int correction, uint32_t lead_frames)
+{
+    if (!streaming || !output_up || frames <= 0) {
+        return;
+    }
+    pcm_ring_update(&ring, read_frame());
+    if (ring.queued == 0) {
+        write_silence(lead_frames);
+    }
+    eq_process(&eq, memory->left, memory->right, frames, track_bits);
+    if (bluetooth_active) {
+        apply_gain(memory->left, memory->right, frames, bluetooth_gain);
+    }
+    int count = correction < 0 && frames > 1 ? frames - 1 : frames;
+    pcm_ring_write(&ring, memory->left, memory->right, (uint32_t)count, shift);
+    if (correction > 0) {
+        pcm_ring_write(&ring, memory->left + count - 1, memory->right + count - 1, 1, shift);
+    }
+}
+
 void playback_shutdown(void)
 {
+    streaming = false;
     playing = false;
     paused = false;
     close_output();

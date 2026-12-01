@@ -28,7 +28,8 @@ typedef enum UsbAction {
     USB_ACTION_SET_ADDRESS,
     USB_ACTION_CONFIGURE,
     USB_ACTION_CLEAR_HALT,
-    USB_ACTION_MSC_RESET
+    USB_ACTION_MSC_RESET,
+    USB_ACTION_STREAM
 } UsbAction;
 
 typedef struct UsbReply {

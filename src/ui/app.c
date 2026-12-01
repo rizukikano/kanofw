@@ -533,8 +533,8 @@ static void activate(App *app, const Item *item)
             wireless_set_power(state == WIRELESS_OFF || state == WIRELESS_NO_REPLY);
         } else if (item->value == SETTING_BT_SCAN) {
             wireless_scan();
-        } else if (item->value == SETTING_USB) {
-            app->usb_requested = true;
+        } else if (item->value == SETTING_USB || item->value == SETTING_USB_DAC) {
+            app->usb_requested = item->value == SETTING_USB ? APP_USB_STORAGE : APP_USB_DAC;
         } else if (item->value >= SETTING_EQ_BAND) {
             int band = item->value - SETTING_EQ_BAND;
             app->eq_field = app->eq_band == band ? (uint8_t)((app->eq_field + 1) % EQ_FIELDS) : 1;
@@ -735,10 +735,10 @@ void app_init(App *app, uint32_t now_ms)
     app->dirty = true;
 }
 
-bool app_take_usb_request(App *app)
+int app_take_usb_request(App *app)
 {
-    bool wanted = app->usb_requested;
-    app->usb_requested = false;
+    int wanted = app->usb_requested;
+    app->usb_requested = APP_USB_NONE;
     return wanted;
 }
 

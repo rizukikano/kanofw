@@ -18,6 +18,7 @@ SOURCES = {
     "test_save_file": ["fs/save_file.c"],
     "test_battery": ["ui/battery.c"],
     "test_usb_device": ["usb/usb_device.c"],
+    "test_usb_audio": ["usb/usb_audio.c", "usb/usb_device.c"],
     "test_msc": ["usb/msc.c"],
     "test_bt_link": ["bt/bt_link.c"],
 }

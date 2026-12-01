@@ -133,6 +133,15 @@ a USB drive holding the SD card (full speed, about 1 MB/s at best; writes are sl
 512-byte sector is written on its own). Eject the drive on the computer, unplug, or hold OK for one
 second to finish; the player then rescans the library. Playback stops while connected.
 
+## USB DAC
+
+Settings → **USB DAC** (plug the cable in first). The computer or phone sees a "DAP Neo" sound card
+(USB Audio Class 1, no driver needed) and its sound plays through the player, wired or over
+Bluetooth, with the player's EQ. Formats: 16 or 24-bit at 44.1 or 48 kHz; pick one in the computer's
+sound settings. The volume keys set the player's volume; hold OK for one second or unplug to finish.
+About 20 ms of delay. The player's clock and the computer's differ slightly, so now and then one
+sample is dropped or repeated to stay in step. Music on the card can't play while in this mode.
+
 ## Saved settings
 
 Copy `out/sdcard/neofw.sav` (8 KB, made by `build.py`) to the root of the SD card once. The firmware

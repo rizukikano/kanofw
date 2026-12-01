@@ -17,6 +17,12 @@ enum {
     APP_TOAST_LENGTH = 48
 };
 
+typedef enum AppUsb {
+    APP_USB_NONE,
+    APP_USB_STORAGE,
+    APP_USB_DAC
+} AppUsb;
+
 typedef enum AppKey {
     APP_KEY_WHEEL,
     APP_KEY_SELECT,
@@ -89,7 +95,7 @@ typedef struct App {
     bool dirty;
     bool save_wanted;
     bool resume_pending;
-    bool usb_requested;
+    uint8_t usb_requested;
     bool locked;
     int8_t unlock_steps;
     uint32_t unlock_started;
@@ -103,7 +109,7 @@ void app_draw(App *app, Canvas *canvas);
 void app_frame_done(App *app);
 bool app_take_save_request(App *app);
 void app_notify(App *app, const char *text);
-bool app_take_usb_request(App *app);
+int app_take_usb_request(App *app);
 void app_lock(App *app);
 int app_unlock_progress(const App *app);
 void app_export(const App *app, SavedImage *image);
