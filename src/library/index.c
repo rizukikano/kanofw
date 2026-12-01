@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "playlist.h"
 #include "tags.h"
 
 #define UNKNOWN_ARTIST "Unknown artist"
@@ -10,6 +11,8 @@
 
 enum {
     WINDOW_BYTES = 8192,
+    PATH_BYTES = 400,
+    PLAYLIST_MAX_BYTES = 262144,
     SIGNATURE_SEED = 2166136261u,
     SIGNATURE_PRIME = 16777619u
 };
@@ -23,6 +26,14 @@ typedef struct FileSource {
 
 static uint8_t window[WINDOW_BYTES];
 
+typedef struct PendingPlaylist {
+    uint32_t first_cluster;
+    uint32_t size;
+    uint32_t name;
+    uint32_t folder;
+    bool contiguous;
+} PendingPlaylist;
+
 typedef struct Scan {
     LibraryIndex *index;
     Fat *fat;
@@ -31,6 +42,11 @@ typedef struct Scan {
     uint32_t signature;
     bool walk_only;
     TrackTags tags;
+    char path[PATH_BYTES];
+    uint32_t path_length;
+    int path_overflow;
+    PendingPlaylist pending[INDEX_MAX_PLAYLISTS];
+    int pending_count;
 } Scan;
 
 static Scan scan_state;
@@ -340,6 +356,49 @@ static void mix_entry(Scan *scan, const FatEntry *entry)
     mix_value(scan, entry->modified);
 }
 
+static bool is_playlist_name(const char *name)
+{
+    const char *extension = extension_of(name);
+    return same_text(extension, ".m3u") || same_text(extension, ".m3u8");
+}
+
+static void note_playlist(Scan *scan, const FatEntry *entry)
+{
+    LibraryIndex *index = scan->index;
+    char name[TAG_NAME_MAX];
+    size_t length = (size_t)(extension_of(entry->name) - entry->name);
+    length = length < sizeof name - 1 ? length : sizeof name - 1;
+    while (length > 0 && ((unsigned char)entry->name[length] & 0xC0) == 0x80) {
+        length--;
+    }
+    memcpy(name, entry->name, length);
+    name[length] = '\0';
+    PendingPlaylist *pending = &scan->pending[scan->pending_count];
+    scan->path[scan->path_length] = '\0';
+    if (scan->pending_count >= INDEX_MAX_PLAYLISTS || scan->path_overflow > 0 || entry->size == 0 ||
+        length == 0 || !intern(index, name, &pending->name) ||
+        !intern(index, scan->path, &pending->folder)) {
+        return;
+    }
+    pending->first_cluster = entry->first_cluster;
+    pending->size = entry->size;
+    pending->contiguous = entry->contiguous;
+    scan->pending_count++;
+}
+
+static bool enter_folder(Scan *scan, const char *name)
+{
+    size_t length = strlen(name);
+    if (scan->path_overflow > 0 || length + 2 > PATH_BYTES - scan->path_length) {
+        scan->path_overflow++;
+        return false;
+    }
+    scan->path[scan->path_length++] = '/';
+    memcpy(scan->path + scan->path_length, name, length);
+    scan->path_length += (uint32_t)length;
+    return true;
+}
+
 static void scan_folder(Scan *scan, const FatEntry *folder, int depth)
 {
     FatDir dir;
@@ -354,12 +413,21 @@ static void scan_folder(Scan *scan, const FatEntry *folder, int depth)
     while (fat_next(scan->fat, &dir, &entry)) {
         if (entry.is_directory) {
             if (depth < INDEX_MAX_DEPTH && !skipped_folder(entry.name)) {
+                uint32_t length = scan->path_length;
+                bool entered = enter_folder(scan, entry.name);
                 scan_folder(scan, &entry, depth + 1);
+                scan->path_length = length;
+                scan->path_overflow -= entered ? 0 : 1;
             }
         } else if (is_audio_name(entry.name)) {
             mix_entry(scan, &entry);
             if (!scan->walk_only) {
                 add_track(scan, &entry, folder->name);
+            }
+        } else if (is_playlist_name(entry.name)) {
+            mix_entry(scan, &entry);
+            if (!scan->walk_only) {
+                note_playlist(scan, &entry);
             }
         } else {
             int rank = folder_image_rank(entry.name);
@@ -501,12 +569,115 @@ static uint32_t walk(LibraryIndex *index, Fat *fat, IndexProgress progress, void
     scan->context = context;
     scan->signature = SIGNATURE_SEED;
     scan->walk_only = index == NULL;
+    scan->path_length = 0;
+    scan->path_overflow = 0;
+    scan->pending_count = 0;
     FatEntry root;
     if (fat_find(fat, "/", &root)) {
         root.name[0] = '\0';
         scan_folder(scan, &root, 0);
     }
     return scan->signature;
+}
+
+static int track_of_file(const LibraryIndex *index, const FatEntry *entry)
+{
+    for (int track = 0; track < index->track_count; track++) {
+        if (index->tracks[track].first_cluster == entry->first_cluster &&
+            index->tracks[track].size == entry->size) {
+            return track;
+        }
+    }
+    return -1;
+}
+
+static bool find_song(Scan *scan, const char *folder, const char *line, FatEntry *entry)
+{
+    return playlist_resolve(folder, line, scan->path, PATH_BYTES) &&
+           fat_find(scan->fat, scan->path, entry) && !entry->is_directory;
+}
+
+static void add_playlist_line(Scan *scan, IndexPlaylist *list, const char *folder, const char *line)
+{
+    LibraryIndex *index = scan->index;
+    FatEntry entry;
+    const char *base = playlist_base_name(line);
+    if (!find_song(scan, folder, line, &entry) &&
+        (base == line || !find_song(scan, folder, base, &entry))) {
+        return;
+    }
+    int track = track_of_file(index, &entry);
+    uint32_t taken = index->pool_used + shared_bytes(index, index->titles_used);
+    if (track < 0 || list->count >= INDEX_PLAYLIST_SONGS) {
+        return;
+    }
+    if (taken > index->pool_size || index->pool_size - taken < 2) {
+        index->truncated = true;
+        return;
+    }
+    index->pool[index->pool_used++] = (char)(track & 0xFF);
+    index->pool[index->pool_used++] = (char)(track >> 8);
+    list->count++;
+}
+
+static void read_playlist(Scan *scan, const PendingPlaylist *pending, IndexPlaylist *list)
+{
+    static PlaylistReader reader;
+    FatEntry file = {.size = pending->size, .first_cluster = pending->first_cluster,
+                     .contiguous = pending->contiguous};
+    const char *folder = index_text(scan->index, pending->folder);
+    uint32_t size = pending->size < PLAYLIST_MAX_BYTES ? pending->size : PLAYLIST_MAX_BYTES;
+    playlist_reader_init(&reader);
+    for (uint32_t offset = 0; offset < size;) {
+        uint32_t wanted = size - offset < WINDOW_BYTES ? size - offset : WINDOW_BYTES;
+        uint32_t got = fat_read(scan->fat, &file, offset, window, wanted);
+        if (got == 0) {
+            return;
+        }
+        for (uint32_t index = 0; index < got; index++) {
+            if (playlist_reader_feed(&reader, window[index])) {
+                add_playlist_line(scan, list, folder, reader.line);
+            }
+        }
+        offset += got;
+    }
+    if (playlist_reader_finish(&reader)) {
+        add_playlist_line(scan, list, folder, reader.line);
+    }
+}
+
+static int compare_playlists(const void *a, const void *b, const LibraryIndex *index)
+{
+    return compare_text(index_text(index, ((const IndexPlaylist *)a)->name),
+                        index_text(index, ((const IndexPlaylist *)b)->name));
+}
+
+static void resolve_playlists(Scan *scan)
+{
+    LibraryIndex *index = scan->index;
+    for (int number = 0; number < scan->pending_count; number++) {
+        IndexPlaylist list = {scan->pending[number].name, index->pool_used, 0};
+        read_playlist(scan, &scan->pending[number], &list);
+        if (list.count > 0) {
+            index->playlists[index->playlist_count++] = list;
+        }
+    }
+    heap_sort(index->playlists, index->playlist_count, sizeof index->playlists[0],
+              compare_playlists, index);
+}
+
+int index_playlist_track(const LibraryIndex *index, int playlist, int position)
+{
+    if (playlist < 0 || playlist >= index->playlist_count || position < 0) {
+        return -1;
+    }
+    const IndexPlaylist *list = &index->playlists[playlist];
+    uint32_t offset = list->entries + (uint32_t)position * 2u;
+    if ((uint32_t)position >= list->count || offset + 2 > index->pool_used || offset + 2 < offset) {
+        return -1;
+    }
+    int track = (uint8_t)index->pool[offset] | (uint8_t)index->pool[offset + 1] << 8;
+    return track < index->track_count ? track : -1;
 }
 
 uint32_t index_signature(Fat *fat)
@@ -520,6 +691,7 @@ void index_build(LibraryIndex *index, Fat *fat, IndexProgress progress, void *co
     index->album_count = 0;
     index->artist_count = 0;
     index->genre_count = 0;
+    index->playlist_count = 0;
     index->pool_used = 0;
     index->titles_used = 0;
     index->files_seen = 0;
@@ -527,4 +699,5 @@ void index_build(LibraryIndex *index, Fat *fat, IndexProgress progress, void *co
     index->signature = walk(index, fat, progress, context);
     sort_names(index);
     sort_albums_and_tracks(index);
+    resolve_playlists(&scan_state);
 }

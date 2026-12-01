@@ -190,15 +190,51 @@ static void artist_row(Ui *ui, int y, int artist)
              COLOR_TEXT_2, SCREEN_W - 96);
 }
 
+static void playlist_row(Ui *ui, int y, int playlist)
+{
+    enum { ROW = 64, ART = 48 };
+    Rect screen;
+    bool focused;
+    if (!ui_item(ui, (Rect){4, y, SCREEN_W - 8, ROW}, -1, ITEM_PLAYLIST, playlist, &screen,
+                 &focused)) {
+        return;
+    }
+    if (focused) {
+        gfx_round_rect(ui->canvas, screen, 8, COLOR_ROW_FOCUS);
+    }
+    Rect art = {screen.x + 8, screen.y + (ROW - ART) / 2, ART, ART};
+    gfx_round_rect(ui->canvas, art, 6, COLOR_SURFACE_HIGH);
+    gfx_icon_centered(ui->canvas, &ICON_QUEUE_MUSIC_24, art.x + ART / 2, art.y + ART / 2,
+                      COLOR_TEXT);
+    char detail[24];
+    int songs = library_playlist_size(playlist);
+    text_format(detail, sizeof detail, songs == 1 ? "%d song" : "%d songs", songs);
+    int text_y = screen.y + (ROW - FONT_TITLE.line_height - FONT_SMALL.line_height) / 2;
+    gfx_text(ui->canvas, &FONT_TITLE, screen.x + 68, text_y, library_playlist_name(playlist),
+             COLOR_TEXT, SCREEN_W - 92);
+    gfx_text(ui->canvas, &FONT_SMALL, screen.x + 68, text_y + FONT_TITLE.line_height, detail,
+             COLOR_TEXT_2, SCREEN_W - 92);
+}
+
 static void build_library(Ui *ui)
 {
     if (build_no_music(ui)) {
         return;
     }
-    static const char *const labels[] = {"Albums", "Artists", "Songs"};
+    static const char *const labels[] = {"Albums", "Artists", "Songs", "Playlists"};
     static const int actions[] = {ACTION_LIBRARY_ALBUMS, ACTION_LIBRARY_ARTISTS,
-                                  ACTION_LIBRARY_SONGS};
-    int y = chip_row(ui, labels, actions, 3, ui->app->library_chip) + 14;
+                                  ACTION_LIBRARY_SONGS, ACTION_LIBRARY_PLAYLISTS};
+    int y = chip_row(ui, labels, actions, 4, ui->app->library_chip) + 14;
+    if (ui->app->library_chip == 3) {
+        for (int playlist = 0; playlist < library_playlist_count(); playlist++) {
+            playlist_row(ui, y + playlist * 64, playlist);
+        }
+        if (library_playlist_count() == 0) {
+            ui_empty(ui, y + 10, "No playlists", "Put .m3u or .m3u8 files on the card");
+        }
+        bottom_padding(ui, y + library_playlist_count() * 64);
+        return;
+    }
     if (ui->app->library_chip == 0) {
         int stride = GRID_CARD + 6 + FONT_LABEL.line_height + FONT_SMALL.line_height + 14;
         for (int album = 0; album < library_album_count(); album++) {

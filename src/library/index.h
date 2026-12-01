@@ -15,7 +15,9 @@ enum {
     INDEX_MAX_ARTISTS = 512,
     INDEX_MAX_GENRES = 64,
     INDEX_NO_GENRE = 0xFF,
-    INDEX_MAX_DEPTH = 8
+    INDEX_MAX_DEPTH = 8,
+    INDEX_MAX_PLAYLISTS = 16,
+    INDEX_PLAYLIST_SONGS = 512
 };
 
 typedef struct IndexTrack {
@@ -52,6 +54,12 @@ typedef struct IndexName {
     uint16_t original;
 } IndexName;
 
+typedef struct IndexPlaylist {
+    uint32_t name;
+    uint32_t entries;
+    uint32_t count;
+} IndexPlaylist;
+
 typedef struct LibraryIndex {
     IndexTrack *tracks;
     IndexAlbum albums[INDEX_MAX_ALBUMS];
@@ -61,6 +69,8 @@ typedef struct LibraryIndex {
     int album_count;
     int artist_count;
     int genre_count;
+    IndexPlaylist playlists[INDEX_MAX_PLAYLISTS];
+    int playlist_count;
     uint32_t pool_used;
     uint32_t files_seen;
     uint32_t signature;
@@ -76,5 +86,6 @@ typedef void (*IndexProgress)(void *context, int tracks);
 
 void index_build(LibraryIndex *index, Fat *fat, IndexProgress progress, void *context);
 uint32_t index_signature(Fat *fat);
+int index_playlist_track(const LibraryIndex *index, int playlist, int position);
 const char *index_text(const LibraryIndex *index, uint32_t offset);
 const char *index_title(const LibraryIndex *index, uint32_t offset);

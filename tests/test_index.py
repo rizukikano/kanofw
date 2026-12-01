@@ -15,7 +15,7 @@ from test_tags import (MPEG1_128K, MPEG1_FRAME, flac_file, id3_text, id3v2,  # n
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
-SOURCES = ["library/index.c", "library/library_file.c", "media/tags.c", "media/text.c", "fs/fat.c"]
+SOURCES = ["library/index.c", "library/playlist.c", "library/library_file.c", "media/tags.c", "media/text.c", "fs/fat.c"]
 
 
 def compile_tool(name, defines=()):
@@ -90,6 +90,7 @@ def parse(output):
         "albums": [row[1:] for row in rows if row[0] == "album"],
         "tracks": [row[1:] for row in rows if row[0] == "track"],
         "saved": [int(value) for value in saved[0][1:]] if saved else None,
+        "playlists": {row[1]: row[2:] for row in rows if row[0] == "playlist"},
         "covers": {row[1]: int(row[2]) for row in rows if row[0] == "cover"},
         "signature": [int(value) for row in rows if row[0] == "signature" for value in row[1:]],
     }
@@ -305,6 +306,49 @@ class IndexTest(unittest.TestCase):
         self.assertEqual((album, number, title, seconds, kind),
                          ("Core Album", "4", "Lossless Song", "3", "4"))
         self.assertEqual(library["artists"], ["Apple Band"])
+
+    def playlist_tree(self):
+        tree = dict(TREE)
+        music = dict(tree["Music"])
+        music["Mix.m3u8"] = ("\ufeff#EXTM3U\r\n#EXTINF:1,x\r\n"
+                             "Neon Harbor\\Midnight Circuit\\01 Afterglow.flac\r\n"
+                             "../Recording.wav\r\nmissing.flac\r\n").encode("utf-8")
+        compilation = dict(music["Compilation"])
+        compilation["Comp.m3u"] = b"D:\\Old\\Place\\b.flac\n"
+        music["Compilation"] = compilation
+        tree["Music"] = music
+        tree["b first.m3u"] = b"/Music/Compilation/a.flac\n#comment\n"
+        tree["empty.m3u"] = b"#EXTM3U\nnothing.flac\n"
+        return tree
+
+    def test_playlists_resolve_relative_absolute_and_moved_paths(self):
+        image = Path(self.directory.name) / "playlists.img"
+        image.write_bytes(build_image(self.playlist_tree(), fat32=True, sectors_per_cluster=8))
+        library = self.run_index(image)
+        self.assertEqual(library["playlists"], {"b first": ["Song A"], "Comp": ["Song B"],
+                                                "Mix": ["Afterglow", "Recording"]})
+        self.assertEqual(list(library["playlists"]), ["b first", "Comp", "Mix"])
+        self.assertEqual(library["summary"][0], 8)
+
+    def test_editing_a_playlist_changes_the_card_signature(self):
+        tree = self.playlist_tree()
+        before = self.signature_of(tree, "pl1.img")
+        tree["b first.m3u"] = b"/Music/Compilation/b.flac\n"
+        self.assertNotEqual(before, self.signature_of(tree, "pl2.img"))
+
+    def test_saved_library_keeps_its_playlists(self):
+        image, tree = self.check_saved_library("pl_saved.img", build_image, fat32=True,
+                                               sectors_per_cluster=8)
+        del image
+        tree = self.playlist_tree()
+        tree["kanofw.lib"] = bytes([0xA7]) * 65536
+        path = Path(self.directory.name) / "pl_saved2.img"
+        path.write_bytes(build_image(tree, fat32=True, sectors_per_cluster=8))
+        first = self.run_saved(path)
+        second = self.run_saved(path)
+        self.assertEqual(second["saved"], [1, 1, 0])
+        self.assertEqual(second["playlists"], first["playlists"])
+        self.assertEqual(len(second["playlists"]), 3)
 
     def test_exfat_card_gives_the_same_library(self):
         fat32 = self.run_index(self.fat32)

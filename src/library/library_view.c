@@ -227,6 +227,26 @@ Track library_track(int index)
     return (Track){source->album, source->number, source->seconds};
 }
 
+int library_playlist_count(void)
+{
+    return data.playlist_count;
+}
+
+const char *library_playlist_name(int playlist)
+{
+    return index_text(&data, data.playlists[playlist].name);
+}
+
+int library_playlist_size(int playlist)
+{
+    return (int)data.playlists[playlist].count;
+}
+
+int library_playlist_track(int playlist, int position)
+{
+    return index_playlist_track(&data, playlist, position);
+}
+
 int library_artist_count(void)
 {
     return data.artist_count;

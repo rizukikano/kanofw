@@ -44,7 +44,8 @@ typedef enum ItemKind {
     ITEM_TRACK,
     ITEM_GENRE,
     ITEM_CONTROL,
-    ITEM_SETTING
+    ITEM_SETTING,
+    ITEM_PLAYLIST
 } ItemKind;
 
 typedef enum Action {
@@ -54,6 +55,7 @@ typedef enum Action {
     ACTION_LIBRARY_ALBUMS,
     ACTION_LIBRARY_ARTISTS,
     ACTION_LIBRARY_SONGS,
+    ACTION_LIBRARY_PLAYLISTS,
     ACTION_PLAY_VIEW,
     ACTION_SHUFFLE_VIEW,
     ACTION_GO_ALBUMS,

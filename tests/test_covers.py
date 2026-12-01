@@ -17,7 +17,7 @@ from test_tags import flac_file  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOL = ROOT / "build" / "covers_tool.exe"
-SOURCES = ["library/covers.c", "library/library_view.c", "library/index.c", "library/library_file.c", "media/tags.c",
+SOURCES = ["library/covers.c", "library/library_view.c", "library/index.c", "library/playlist.c", "library/library_file.c", "media/tags.c",
            "media/text.c", "media/jpeg.c", "media/jpeg_tables.c", "media/png.c", "fs/fat.c", "ui/gfx.c"]
 COLORS = [(200, 30, 30), (30, 200, 30), (30, 30, 200), (200, 200, 30), (200, 30, 200),
           (30, 200, 200), (240, 240, 240), (120, 60, 20), (60, 120, 220), (220, 140, 60)]

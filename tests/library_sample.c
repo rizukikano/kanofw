@@ -94,6 +94,26 @@ uint32_t library_name_memory_free(void)
     return 41 * 1024;
 }
 
+int library_playlist_count(void)
+{
+    return 2;
+}
+
+const char *library_playlist_name(int playlist)
+{
+    return playlist == 0 ? "Late night" : "Road trip";
+}
+
+int library_playlist_size(int playlist)
+{
+    return playlist == 0 ? 4 : 6;
+}
+
+int library_playlist_track(int playlist, int position)
+{
+    return (playlist * 9 + position * 5) % COUNT(TRACKS);
+}
+
 int library_track_count(void)
 {
     return COUNT(TRACKS);

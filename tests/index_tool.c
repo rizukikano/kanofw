@@ -106,6 +106,14 @@ int main(int argc, char **argv)
            index_data.artist_count, index_data.genre_count, (unsigned)index_data.files_seen,
            index_data.truncated, progress);
     printf("signature|%u|%u\n", (unsigned)index_data.signature, (unsigned)index_signature(&fat));
+    for (int i = 0; i < index_data.playlist_count; i++) {
+        printf("playlist|%s", index_text(&index_data, index_data.playlists[i].name));
+        for (int position = 0; position < (int)index_data.playlists[i].count; position++) {
+            int track = index_playlist_track(&index_data, i, position);
+            printf("|%s", track >= 0 ? title_of(&index_data.tracks[track]) : "?");
+        }
+        printf("\n");
+    }
     for (int i = 0; i < index_data.artist_count; i++) {
         printf("artist|%s\n", index_text(&index_data, index_data.artists[i].text));
     }

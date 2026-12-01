@@ -107,6 +107,17 @@ void app_view_tracks(const App *app, const View *view, TrackList *list)
         }
         return;
     }
+    if (view->kind == VIEW_TRACKS && (view->arg & 0xF) == SOURCE_PLAYLIST) {
+        int playlist = view->arg >> 4;
+        int size = library_playlist_size(playlist);
+        for (int position = 0; position < size; position++) {
+            int track = library_playlist_track(playlist, position);
+            if (track >= 0) {
+                add_track(list, track);
+            }
+        }
+        return;
+    }
     if (view->kind == VIEW_TRACKS && (view->arg & 0xF) == SOURCE_HISTORY) {
         for (int index = 0; index < app->history_count; index++) {
             add_track(list, app->history[index]);
@@ -153,6 +164,8 @@ const char *app_view_title(const App *app, const View *view)
             return "History";
         case SOURCE_QUEUE:
             return "Up next";
+        case SOURCE_PLAYLIST:
+            return library_playlist_name(view->arg >> 4);
         case SOURCE_GENRE:
             return library_genre(view->arg >> 4);
         default:
@@ -405,6 +418,7 @@ static void do_action(App *app, Action action)
     case ACTION_LIBRARY_ALBUMS:
     case ACTION_LIBRARY_ARTISTS:
     case ACTION_LIBRARY_SONGS:
+    case ACTION_LIBRARY_PLAYLISTS:
         app->library_chip = action - ACTION_LIBRARY_ALBUMS;
         follow_focus(app);
         break;
@@ -645,6 +659,9 @@ static void activate(App *app, const Item *item)
         break;
     case ITEM_ARTIST:
         push_view(app, VIEW_ARTIST, item->value);
+        break;
+    case ITEM_PLAYLIST:
+        push_view(app, VIEW_TRACKS, SOURCE_PLAYLIST | item->value << 4);
         break;
     case ITEM_GENRE:
         push_view(app, VIEW_TRACKS, SOURCE_GENRE | item->value << 4);

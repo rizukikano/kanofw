@@ -166,6 +166,16 @@ version, then the audio path: output format, decode load (time spent decoding as
 audio played), the longest gap between service calls since the screen opened and the part of the
 program that caused it, and buffer / FIFO dropouts.
 
+## Playlists
+
+Library → **Playlists** lists every `.m3u` and `.m3u8` file on the card (up to 16, 512 songs each),
+sorted by name; tap one to see and play its songs. Lines starting with `#` are skipped, and a UTF-8
+byte order mark, Windows line endings and `\` separators are handled. Each line is looked up
+relative to the playlist's folder (absolute `/...` paths and `D:\...` paths work too); if that fails,
+the file name alone is tried in the playlist's folder, so lists made on a computer still work after
+copying the album. Songs that can't be found are left out. Changing a playlist makes the next start
+rescan.
+
 ## Up next
 
 On Now Playing, the list icon in the top-right corner (one wheel click past Repeat) opens **Up

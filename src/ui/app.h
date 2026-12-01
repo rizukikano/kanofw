@@ -54,7 +54,8 @@ typedef enum TrackSource {
     SOURCE_LIKED,
     SOURCE_HISTORY,
     SOURCE_GENRE,
-    SOURCE_QUEUE
+    SOURCE_QUEUE,
+    SOURCE_PLAYLIST
 } TrackSource;
 
 typedef struct View {
