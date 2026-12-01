@@ -17,6 +17,8 @@ enum {
     MARKER_DHT = 0xC4,
     MARKER_SOF0 = 0xC0,
     MARKER_SOF1 = 0xC1,
+    MARKER_SOF2 = 0xC2,
+    MAX_DC_SHIFT = 13,
     MARKER_APP14 = 0xEE,
     MARKER_RST0 = 0xD0,
     MARKER_RST7 = 0xD7
@@ -62,6 +64,8 @@ typedef struct Decoder {
     int height;
     int restart_interval;
     bool rgb;
+    bool progressive;
+    int dc_shift;
     int scale;
     int block_size;
     int crop;
@@ -316,14 +320,22 @@ static JpegResult read_scan_header(Decoder *d, uint32_t length)
         uint8_t tables = next_byte(d);
         component->dc_table = tables >> 4;
         component->ac_table = tables & 0xF;
+        bool ac_missing = !d->progressive && !d->ac[component->ac_table].defined;
         if (id != component->id || component->dc_table > 1 || component->ac_table > 1 ||
-            !d->dc[component->dc_table].defined || !d->ac[component->ac_table].defined ||
+            !d->dc[component->dc_table].defined || ac_missing ||
             !d->quant_defined[component->quant]) {
             return JPEG_CORRUPT;
         }
     }
-    skip_bytes(d, 3);
-    return JPEG_OK;
+    uint8_t first = next_byte(d);
+    uint8_t last = next_byte(d);
+    uint8_t approximation = next_byte(d);
+    if (!d->progressive) {
+        return JPEG_OK;
+    }
+    d->dc_shift = approximation & 0xF;
+    bool first_dc_scan = first == 0 && last == 0 && approximation >> 4 == 0;
+    return first_dc_scan && d->dc_shift <= MAX_DC_SHIFT ? JPEG_OK : JPEG_UNSUPPORTED;
 }
 
 static int32_t clamp_coefficient(int32_t value)
@@ -347,7 +359,12 @@ static bool decode_block(Decoder *d, Component *component, int32_t coefficients[
     }
     component->dc += receive_extend(d, size);
     component->dc = component->dc < -32768 ? -32768 : component->dc > 32767 ? 32767 : component->dc;
-    coefficients[0] = clamp_coefficient(component->dc * quant[0]);
+    int64_t scaled = (int64_t)component->dc * (1 << d->dc_shift) * quant[0];
+    scaled = scaled > INT32_MAX ? INT32_MAX : scaled < -INT32_MAX ? -INT32_MAX : scaled;
+    coefficients[0] = clamp_coefficient((int32_t)scaled);
+    if (d->progressive) {
+        return !d->failed;
+    }
     for (int index = 1; index < BLOCK;) {
         int symbol = decode_symbol(d, ac);
         int run = symbol >> 4;
@@ -552,7 +569,7 @@ static void plan_output(Decoder *d, JpegOutput *output)
 {
     int shortest = d->width < d->height ? d->width : d->height;
     d->scale = 8;
-    while (d->scale > 1 && shortest / d->scale < output->max_side) {
+    while (!d->progressive && d->scale > 1 && shortest / d->scale < output->max_side) {
         d->scale /= 2;
     }
     d->block_size = 8 / d->scale;
@@ -582,7 +599,8 @@ static JpegResult read_segment(Decoder *d, uint8_t marker, JpegOutput *output, b
     if (marker == MARKER_DHT) {
         return read_huffman_tables(d, length) ? JPEG_OK : JPEG_CORRUPT;
     }
-    if (marker == MARKER_SOF0 || marker == MARKER_SOF1) {
+    if (marker == MARKER_SOF0 || marker == MARKER_SOF1 || marker == MARKER_SOF2) {
+        d->progressive = marker == MARKER_SOF2;
         return d->component_count != 0 ? JPEG_CORRUPT : read_frame(d, length);
     }
     if (marker >= 0xC2 && marker <= 0xCF && marker != 0xC8 && marker != 0xCC) {

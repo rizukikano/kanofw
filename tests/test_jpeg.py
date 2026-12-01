@@ -160,9 +160,65 @@ class JpegTest(unittest.TestCase):
         self.assert_matches_pillow(encode(artwork(300, 300), optimize=True, quality=35), 112,
                                    mean_limit=1.5)
 
-    def test_progressive_is_reported_as_unsupported(self):
-        status, _, _ = self.decode(encode(artwork(200, 200), progressive=True), 112)
-        self.assertEqual(status, UNSUPPORTED)
+    def assert_progressive_matches(self, data, max_side, mean_limit):
+        status, side, actual = self.decode(data, max_side)
+        self.assertEqual(status, OK)
+        image = Image.open(io.BytesIO(data))
+        eighth = ((image.width + 7) // 8, (image.height + 7) // 8)
+        image.draft("RGB", eighth)
+        reduced = image.convert("RGB")
+        self.assertEqual(reduced.size, eighth)
+        crop = min(reduced.size)
+        left, top = (reduced.width - crop) // 2, (reduced.height - crop) // 2
+        wanted_side = min(crop, max_side)
+        self.assertEqual(side, wanted_side)
+        source = [(index * crop + crop // 2) // side for index in range(side)]
+        pixels = reduced.load()
+        errors = []
+        for y in range(side):
+            for x in range(side):
+                wanted = pixels[left + source[x], top + source[y]]
+                got = actual[y * side + x]
+                errors.append(max(max(0, abs(got[c] - wanted[c]) - (4 if c == 1 else 8))
+                                  for c in range(3)))
+        self.assertLess(sum(errors) / len(errors), mean_limit)
+        self.assertLess(sum(1 for e in errors if e > 24) / len(errors), 0.02)
+
+    def test_progressive_is_decoded_at_one_eighth_size_from_its_first_scan(self):
+        for size, subsampling in ((800, 0), (1280, 1), (488, 0), (640, 1)):
+            with self.subTest(size=size, subsampling=subsampling):
+                data = encode(artwork(size, size), progressive=True, subsampling=subsampling)
+                self.assert_progressive_matches(data, 160, mean_limit=0.5)
+
+    def test_progressive_with_quarter_size_chroma_equals_the_baseline_decode(self):
+        """libjpeg sharpens 4:2:0 chroma with AC data the first scan doesn't have, so the
+        reference here is the same picture stored as baseline and decoded at 1/8 by us."""
+        for size in (480, 800, 1000):
+            with self.subTest(size=size):
+                image = artwork(size, size)
+                side_wanted = size // 8
+                _, side, baseline = self.decode(encode(image, subsampling=2), side_wanted)
+                status, progressive_side, progressive = self.decode(
+                    encode(image, subsampling=2, progressive=True), side_wanted)
+                self.assertEqual((status, progressive_side, side), (OK, side_wanted, side_wanted))
+                worst = max(abs(a[c] - b[c]) for a, b in zip(baseline, progressive)
+                            for c in range(3))
+                self.assertLessEqual(worst, 9)
+
+    def test_progressive_wide_image_is_centre_cropped(self):
+        data = encode(artwork(1200, 640), progressive=True, subsampling=0)
+        self.assert_progressive_matches(data, 104, mean_limit=0.5)
+
+    def test_progressive_at_low_quality(self):
+        data = encode(artwork(640, 640), progressive=True, quality=45, subsampling=0)
+        self.assert_progressive_matches(data, 104, mean_limit=1.5)
+
+    def test_progressive_truncated_after_the_first_scan_still_decodes(self):
+        data = encode(artwork(640, 640), progressive=True)
+        scans = [index for index in range(len(data) - 1) if data[index] == 0xFF and data[index + 1] == 0xDA]
+        self.assertGreater(len(scans), 2)
+        status, side, _ = self.decode(data[:scans[1]], 104)
+        self.assertEqual((status, side), (OK, 80))
 
     def test_not_a_jpeg_is_rejected(self):
         status, _, _ = self.decode(b"\x89PNG\r\n\x1a\n" + bytes(100), 112)

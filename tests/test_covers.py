@@ -22,6 +22,7 @@ SOURCES = ["library/covers.c", "library/library_view.c", "library/index.c", "med
 COLORS = [(200, 30, 30), (30, 200, 30), (30, 30, 200), (200, 200, 30), (200, 30, 200),
           (30, 200, 200), (240, 240, 240), (120, 60, 20), (60, 120, 220), (220, 140, 60)]
 NO_PICTURE, PROGRESSIVE, FOLDER_ART, PNG_ART, PNG_FOLDER_ART = 10, 11, 12, 13, 14
+UNSUPPORTED_ART = 15
 PNG_COLOR = (220, 120, 30)
 PNG_FOLDER_COLOR = (90, 40, 200)
 FOLDER_COLOR = (40, 160, 220)
@@ -43,6 +44,12 @@ def jpeg(color, size=200, **options):
     return buffer.getvalue()
 
 
+def cmyk_jpeg():
+    buffer = io.BytesIO()
+    Image.new("CMYK", (64, 64), (10, 20, 30, 40)).save(buffer, "JPEG")
+    return buffer.getvalue()
+
+
 def png(color, size=300):
     buffer = io.BytesIO()
     Image.new("RGB", (size, size), color).save(buffer, "PNG")
@@ -60,6 +67,7 @@ def tree():
              for index, color in enumerate(COLORS)}
     files["b.flac"] = song("B no picture")
     files["c.flac"] = song("C progressive", jpeg((9, 9, 9), progressive=True))
+    files["g.flac"] = song("G cmyk", cmyk_jpeg())
     files["D folder"] = {"d.flac": song("D folder art"), "Cover.JPG": jpeg(FOLDER_COLOR)}
     files["e.flac"] = song("E embedded png", png(PNG_COLOR))
     files["F folder png"] = {"f.flac": song("F folder png"), "folder.png": png(PNG_FOLDER_COLOR)}
@@ -83,7 +91,7 @@ class CoversTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         lines = result.stdout.decode().splitlines()
         self.assertEqual(lines[0], "before load: 0")
-        self.assertEqual(lines[1], "loaded 15 tracks, 15 albums")
+        self.assertEqual(lines[1], "loaded 16 tracks, 16 albums")
         return lines[2:]
 
     def assert_color(self, line, album, size, side):
@@ -139,11 +147,20 @@ class CoversTest(unittest.TestCase):
     def test_png_file_in_the_album_folder_is_used(self):
         self.check_color_cover(PNG_FOLDER_ART, PNG_FOLDER_COLOR)
 
-    def test_progressive_cover_falls_back_to_the_placeholder(self):
-        lines = self.run_steps(f"want:{PROGRESSIVE}:L", "service", f"want:{PROGRESSIVE}:L",
+    def test_cover_in_an_unsupported_format_falls_back_to_the_placeholder(self):
+        lines = self.run_steps(f"want:{UNSUPPORTED_ART}:L", "service", f"want:{UNSUPPORTED_ART}:L",
                                "wanted")
-        self.assertEqual(lines, [f"want {PROGRESSIVE} L: none", "service: 0",
-                                 f"want {PROGRESSIVE} L: none", "wanted: 0"])
+        self.assertEqual(lines, [f"want {UNSUPPORTED_ART} L: none", "service: 0",
+                                 f"want {UNSUPPORTED_ART} L: none", "wanted: 0"])
+
+    def test_progressive_cover_is_shown_at_one_eighth_of_its_size(self):
+        lines = self.run_steps(f"want:{PROGRESSIVE}:L", "service", f"want:{PROGRESSIVE}:L")
+        prefix, _, values = lines[2].partition(": side ")
+        self.assertEqual(prefix, f"want {PROGRESSIVE} L")
+        side, _, *rgb = values.split()
+        self.assertEqual(int(side), 25)
+        for got in rgb:
+            self.assertLess(abs(int(got) - 9), 9)
 
     def test_aborted_decode_stays_queued_and_succeeds_later(self):
         lines = self.run_steps("want:3:S", "abort", "wanted", "want:3:S", "service", "want:3:S")
