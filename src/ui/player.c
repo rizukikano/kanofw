@@ -39,15 +39,12 @@ static void format_info(const App *app, int track, char *text, size_t capacity)
     }
 }
 
-static void draw_header(const App *app, Canvas *canvas, int track)
+static void draw_header(const App *app, Canvas *canvas)
 {
     int right = chrome_battery(canvas) - 6;
     char text[12];
     text_format(text, sizeof text, "vol. %u", (unsigned)app->player.volume);
     gfx_text_right(canvas, &FONT_SMALL, right, HEADER_Y + 1, text, COLOR_TEXT_2);
-    int width = right - gfx_text_width(&FONT_SMALL, text) - 8 - MARGIN;
-    gfx_text(canvas, &FONT_LABEL, MARGIN, HEADER_Y - 1,
-             library_album(library_track(track).album).title, COLOR_TEXT, width);
 }
 
 static void draw_status(const App *app, Canvas *canvas, int track)
@@ -116,7 +113,7 @@ void player_build(Ui *ui)
     const App *app = ui->app;
     int track = app_current_track(app);
     const Track info = library_track(track);
-    draw_header(app, canvas, track);
+    draw_header(app, canvas);
     ui_cover(canvas, (Rect){ART_X, ART_Y, ART, ART}, 8, info.album);
     gfx_text(canvas, &FONT_HEADING, TEXT_X, TITLE_Y, library_track_title(track), COLOR_TEXT, TEXT_W);
     gfx_text(canvas, &FONT_BODY, TEXT_X, ARTIST_Y,
