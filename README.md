@@ -5,20 +5,32 @@ Every line in `src/` is written for this project. Nothing is copied from Fosi's 
 
 ## Status
 
-| Milestone | State |
+**1.0-beta** (build V236). Beta means: every feature below is built and passes the PC checks, but the
+builds since V205 have had little listening time on a player. Keep the stock image at hand (see
+[Back to stock](#back-to-stock)).
+
+| Area | State |
 |---|---|
-| 1. Boot, display, keys, wheel | Runs on hardware (input test, `DP3_V139.IMG`) |
-| 2. UI shell in a YouTube Music style | Runs on hardware (`DP3_V140.IMG`) |
-| 2b. CPU at 200 MHz | Flashed, waiting for confirmation (`DP3_V141.IMG`) |
-| 3b. Your music in the UI: library scan (5,000 songs), CJK text from `extra.fnt` | Runs on hardware (`DP3_V147.IMG`) |
-| 4. FLAC playback (DMA ring, DAC) | Built; not yet run on hardware (`DP3_V153.IMG`). The DAC beep test (hold OK at power-on) runs on hardware. |
-| 3c. Album art (embedded baseline JPEG) | Built and checked on the PC; not yet run on hardware (`DP3_V148.IMG`) |
-| 3a. SD card reading + storage test | Built, not yet run on hardware (`DP3_V142.IMG`) |
-| 3+. Audio, storage, USB, Bluetooth | Not started |
+| Formats | FLAC (8-24 bit, 44.1 to 192 kHz), WAV (PCM 8/16/24/32-bit), Apple Lossless and AAC-LC in `.m4a`, MP3 |
+| Library | Up to 5,000 songs, 1,024 albums, 512 artists; saved on the card, rescanned only when files change |
+| Browsing | Albums, Artists, Genres, Recent, Favorites, All songs, `.m3u` playlists, letter picker, Up next queue |
+| Playback | Gapless, shuffle, repeat, seek, resume after power-off, ReplayGain, 10-band EQ with preamp, high/low gain |
+| Outputs | Headphone jack, Bluetooth headphones, USB DAC |
+| Screens | Now Playing, lock screen with full-width cover, Settings, Diagnostics |
+| Power | Screen timeout, sleep timer, auto power-off, low-battery shutdown |
+| Text | Latin built in; Japanese, Chinese, Korean, Cyrillic and Greek with `extra.fnt` |
 
-The UI browses the music on the SD card. FLAC files play through the headphone jack (8-24 bit, 44.1/48/88.2/96/176.4/192 kHz); WAV files play too (PCM, 8/16/24/32-bit, mono or stereo, at the same rates); `.m4a` files play too: Apple Lossless (16/20/24-bit) and AAC-LC (mono or stereo; HE-AAC, more than two channels and FLAC inside MP4 are not supported); MP3 files play too (MPEG-1, 2 and 2.5 layer III; the DAC only accepts 44.1 and 48 kHz of those rates). WAV is not played yet and shows "This file can't be played yet". Seeking is approximate: it jumps by file position, then plays from the next frame. There is a short gap between tracks, and the DAC stays powered while paused.
+Known issues in this beta:
 
-Album art comes from the picture embedded in an album's first track. If that is missing or can't be decoded, a `cover.jpg`, `folder.jpg` or `front.jpg` (or `.jpeg`, any case) in the song's folder or its parent folder is used. Baseline JPEG and non-interlaced 8-bit PNG (gray, RGB, palette, with or without alpha, up to 1600 px wide) are decoded, also as `cover.png`, `folder.png` or `front.png`; progressive JPEG is decoded at the same size as baseline by adding every coefficient straight into the reduced picture (the refinement passes are skipped, which costs a little fine texture); interlaced and 16-bit PNG, CMYK and arithmetic-coded JPEG show the colored placeholder. PNG decoding borrows 32 KB from the unused end of the library name memory, so it needs that much free there (the scan screen prints "Name memory free"). Covers are decoded on demand into a cache in the second core's RAM (one 160 px, eight 104 px) and are not saved between screens.
+- Crackling has been heard on the first song after power-on, suspected with 24-bit / 96 kHz files. Not yet pinned down.
+- All songs, a genre, a playlist and the queue show at most 1,024 songs.
+- FLAC above 48 kHz is decoded on the first core, so scrolling can stutter the audio with those files.
+- Not supported: Ogg/Opus, HE-AAC, FLAC inside MP4, more than two channels, interlaced or 16-bit PNG covers, CMYK JPEG covers.
+- The player never creates files: `kanofw.sav` and `kanofw.lib` must be copied to the card once (see [Install](#install)).
+
+Seeking is approximate: it jumps by file position, then plays from the next frame. The DAC stays powered while paused.
+
+Album art comes from the picture embedded in an album's first track. If that is missing or can't be decoded, a `cover.jpg`, `folder.jpg` or `front.jpg` (or `.jpeg`, `.png`, any case) in the song's folder or its parent folder is used. Baseline and progressive JPEG and non-interlaced 8-bit PNG (up to 1600 px wide) are decoded; anything else shows a coloured placeholder. One cover is kept in memory at 240 px, for Now Playing and the lock screen; it appears about 2 seconds after a song starts.
 
 ## Controls
 
@@ -32,18 +44,20 @@ Album art comes from the picture embedded in an album's first track. If that is 
 | Power tap | Screen off / on |
 | Power hold 1.5 s | Power off |
 
-In Now Playing the wheel changes the volume. The screen shows the album and the format (for example
-"FLAC 24/96" or "MP3 256k") at the top, the cover, title and artist, shuffle / repeat / favourite
-state and the volume, the position and length ("0:21 / 3:34", plus "Paused"), and the next song at
-the bottom. Nothing on it is selectable: every action is on a key. The menu (OK double press) has Add
-to favorites, Shuffle, Repeat, Up next, and the album's songs.
+In Now Playing the wheel changes the volume. The screen shows the volume and battery at the top, the
+cover, title and artist, the shuffle / repeat / favourite state with the format beside it (for example
+"FLAC 24/96" or "MP3 256k"), the seek bar with position and length ("0:21 / 3:34", plus "Paused"), and
+the next song at the bottom. The seek bar is in the accent colour while playing and white when paused.
+Nothing on the screen is selectable: every action is on a key. The menu (OK double press) has Add to
+favorites, Shuffle, Repeat, Up next, and the album's songs.
 
 The lock screen shows a small lock, the volume (speaker icon and number) and the battery at the top, the whole cover edge to edge (240 px, uncropped) with a "Scroll to unlock" pill over its lower edge, then "title • artist" and a progress bar for the song.
 
 At power-on the name "kanofw" fades in for about 0.7 s before the library loads.
 
 The top bar of Home, All songs, Playlist and Settings shows the screen title and, from the left: play
-status (when a song is loaded), headphone gain (Lo or Hi), Bluetooth and the battery.
+status (when a song is loaded), headphone gain (Lo or Hi), volume, Bluetooth and the battery. On a
+long title the gain label gives way first.
 
 ## Screens
 
@@ -67,38 +81,90 @@ list from there. OK hold opens or closes Now Playing.
 | `src/board/` | Startup, GPIO, timing, LCD, keys, main loop, input test | Device only |
 | `src/fs/` | Read-only FAT16/FAT32/exFAT reader (UTF-8 names), SD card identification protocol | Device and PC |
 | `src/library/` | Library indexer: scans the card, reads tags, groups albums, artists, genres | Device and PC |
-| `src/media/` | Tag reader (title, artist, album, duration, cover location) for FLAC, MP3, WAV; baseline JPEG decoder; FLAC decoder (not yet used by the player) | Device and PC |
+| `src/media/` | Tag reader; FLAC, ALAC, AAC, MP3 and WAV decoders; JPEG and PNG cover decoders; EQ, ReplayGain, the audio ring | Device and PC |
+| `src/core1/` | The FLAC decoder image for the second core (`kanofw.c1`) | Device only |
+| `src/bt/`, `src/usb/` | Bluetooth link and USB mass storage / USB DAC | Device and PC |
 | `src/ui/` | Graphics, fonts, app state, screens, play queue, button gestures | Device and PC |
 | `assets/fonts/` | Inter (OFL-1.1), Material Icons (Apache-2.0) and Roboto (Apache-2.0, used only for `extra.fnt`); licenses included | Source for `tools/make_fonts.py` |
 
-## Build
-
-1. `python build.py --stock path\to\DP3_V137.img --version 140` writes `out\DP3_V140.IMG`.
-2. `python build.py --standalone --version 140` writes `out\DP3_V140_standalone.IMG` (experimental container, no Fosi files).
-
-The stock image is not in this repo (SHA-256 `fcc1cd3e35b46f1f8dbcb8da39fcc5eb3f1d469cdfade5e9c6ea3bd71ac6deef`). Needs `arm-none-eabi-gcc` (found in `..\toolchains\xpack-*` or on `PATH`) and Python 3.8+.
-
-Regenerate fonts and icons after changing `tools/make_fonts.py`: `..\toolchains\.venv\Scripts\python.exe tools\make_fonts.py`.
-
 ## Install
 
-1. Install the Rockchip driver (`reference\restore-tool\drivers\DriverAssistant_v5.14\DriverInstall.exe`).
-2. Run `python tools\flasher.py` from `kanofw/` (Windows). A window opens with the newest image in
-   `out/` already chosen; press **Flash**.
-3. Enter recovery: unplug USB, hold VOL+, VOL- and OK, plug in USB, release after 3-5 s. Screen
-   stays black, and flashing starts by itself: both slots are written, read back and compared, then
-   the player is restarted. A mismatch stops before the restart.
-4. Unplug, press the reset pinhole, press Power.
+You need a Windows PC, a USB-C data cable, the player's SD card, and 10 minutes. Flashing replaces
+Fosi's firmware; [Back to stock](#back-to-stock) undoes it.
 
-Without a window: `python tools\flasher.py --cli out\DP3_V189_standalone.IMG`. The flasher only
-accepts DAP Neo images (1,048,580 bytes, `Rockchip`/`RKnanoFW` header). Go back to stock with
-`python reference\restore-tool\restore-stock.py` and no argument.
+### 1. Download
+
+From the [1.0-beta release](https://github.com/rizukikano/kanofw/releases/tag/1.0-beta):
+
+| File | What it is |
+|---|---|
+| `kanofw-1.0-beta.IMG` | The firmware (1 MB) |
+| `kanofw-1.0-beta-sdcard.zip` | Four files for the SD card |
+| `flasher.py` | The flashing tool (needs [Python 3.8+](https://www.python.org/downloads/), nothing else) |
+
+### 2. Prepare the SD card
+
+Unzip `kanofw-1.0-beta-sdcard.zip` and copy the four files to the **root** of the card, next to your music:
+
+| File | Size | Needed for |
+|---|---|---|
+| `kanofw.sav` | 8 KB | Settings, likes, Recent, EQ, resume point. Without it nothing is saved |
+| `kanofw.lib` | 512 KB | The saved library. Without it every start rescans the card |
+| `kanofw.c1` | 6 KB | FLAC decoding on the second core. Without it FLAC still plays, on the first core |
+| `extra.fnt` | 4.5 MB | Japanese, Chinese, Korean, Cyrillic, Greek. Without it those show as `?` |
+
+Updating later: copy only `kanofw.c1` again. Do **not** overwrite `kanofw.sav` (it holds your settings) or
+`kanofw.lib`. The card can be FAT16, FAT32 or exFAT.
+
+### 3. Install the USB driver (once)
+
+Install Rockchip's **DriverAssistant** (v5.x, `DriverInstall.exe` → Install Driver). It provides the
+driver for the player's recovery mode (USB `VID_2207 PID_262D`).
+
+### 4. Flash
+
+1. Run `python flasher.py`. A window opens; choose `kanofw-1.0-beta.IMG` and press **Flash**.
+2. Put the player in recovery mode: power it off, unplug USB, hold **VOL+**, **VOL-** and **OK**, plug
+   in USB, release after 3-5 seconds. The screen stays black.
+3. Flashing starts by itself: both firmware slots are written, read back and
+   compared, then the player restarts. A mismatch stops before the restart.
+4. Unplug USB, press the **reset** pinhole, press **Power**.
+
+Without a window: `python flasher.py --cli kanofw-1.0-beta.IMG`. The flasher only accepts DAP Neo
+images (1,048,580 bytes, `Rockchip`/`RKnanoFW` header).
+
+### 5. First start
+
+"kanofw" fades in, then the card is scanned once (this takes a while for a large library) and saved
+to `kanofw.lib`; later starts load that file instead. The bottom of Settings shows `kanofw V236`.
+
+### Back to stock
+
+Use the community **Fosi DAP Neo Firmware Restore Tool** (`restore-stock.py`) with Fosi's own image
+`DP3_V137.img`: enter recovery mode the same way and run it. `flasher.py` cannot do this (it only
+takes 1 MB kanofw images; the stock image is 13 MB). Neither the tool nor the stock image is part of
+this project.
+
+Recovery mode kept working after every image that failed to boot during development, so a bad flash
+has always been recoverable this way.
+
+## Build
+
+Needs `arm-none-eabi-gcc` (found in `..\toolchains\xpack-*` or on `PATH`) and Python 3.8+.
+
+`python build.py --standalone --version 236` writes `out\DP3_V236_standalone.IMG` and the card files in
+`out\sdcard\`. The standalone container (`tools/pack.py`) contains no Fosi file and is the only one
+with room for the current code.
+
+Regenerate fonts and icons after changing `tools/make_fonts.py`: `python tools\make_fonts.py`. From a
+checkout, `python tools\flasher.py` opens with the newest image in `out/` already chosen.
 
 ## SD card
 
 - Music: FLAC, MP3, WAV or M4A (Apple Lossless, AAC) anywhere on a FAT16, FAT32 or exFAT card, up to 8 folders deep.
-- Extra characters: copy the single file `out\sdcard\extra.fnt` (4.5 MB) to the root of the card (`kanofw\extra.fnt` also works). It adds Japanese, Chinese, Korean, Cyrillic, Greek and Latin Extended. Without it those characters show as `?`. Rebuild it with `python tools\make_extra_font.py` (Roboto, Apache-2.0; Noto Sans CJK JP, OFL-1.1).
-- Second-core FLAC decoder: copy `out\sdcard\kanofw.c1` (6 KB) to the root of the card (`kanofw\kanofw.c1` also works). With it, FLAC is decoded on the second CPU core while the first one runs the screen; without it, or if the file belongs to another protocol version, FLAC is decoded on the first core as before. Copy it again whenever a release notes a new protocol.
+- The four kanofw files go in the root (see [Install](#install)); `kanofw\extra.fnt` and `kanofw\kanofw.c1` also work.
+- `extra.fnt` is rebuilt with `python tools\make_extra_font.py` (Roboto, Apache-2.0; Noto Sans CJK JP, OFL-1.1).
+- `kanofw.c1` must match the firmware's protocol version; a mismatched file is ignored and FLAC is decoded on the first core. Copy it again whenever a release notes a new protocol.
 
 ## Checks on the PC
 
@@ -291,10 +357,6 @@ keeps the volume, shuffle, repeat, liked songs and albums (up to 898), the last 
 system: it only overwrites the 16 sectors that already belong to this file, alternating between
 two copies and reading each write back. Songs are remembered by where their file starts on the
 card, so re-copying a song forgets its like.
-
-## Standalone image
-
-`python build.py --standalone --version N` (the only image that has room for the current code; the stock slot holds 168 KB) builds a 1 MB container made by `tools/pack.py` without any Fosi file. The standalone V167 image was flashed and booted on a player; library scan and playback ran normally.
 
 ## License
 
