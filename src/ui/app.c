@@ -754,6 +754,10 @@ static void activate(App *app, const Item *item)
             app->replay_mode = (uint8_t)((app->replay_mode + 1) % REPLAY_MODES);
             audio_set_replay_mode(app->replay_mode);
             app->save_wanted = true;
+        } else if (item->value == SETTING_BATTERY_STYLE) {
+            app->battery_style = (uint8_t)((app->battery_style + 1) % BATTERY_STYLES);
+            chrome_set_battery_style(app->battery_style);
+            app->save_wanted = true;
         } else if (item->value == SETTING_WHEEL_SPEED) {
             app->wheel_speed = (uint8_t)((app->wheel_speed + 1) % WHEEL_SPEEDS);
             app->save_wanted = true;
@@ -1164,6 +1168,7 @@ void app_init(App *app, uint32_t now_ms)
     app->auto_off = AUTO_OFF_DEFAULT;
     app->pause_on_unplug = true;
     ui_set_accent(0);
+    chrome_set_battery_style(0);
     app->eq = eq_defaults();
     app->now = now_ms;
     app->shown_second = UINT32_MAX;
@@ -1226,7 +1231,7 @@ void app_export(const App *app, SavedImage *image)
     image->start_screen = app->start_screen;
     image->replay_mode = app->replay_mode;
     image->high_gain = app->high_gain;
-    image->buttons = (uint8_t)(app->wheel_speed << 2);
+    image->buttons = (uint8_t)(app->wheel_speed << 2 | app->battery_style << 4);
     image->screen_timeout = app->screen_timeout;
     image->auto_off = app->auto_off;
     image->pause_on_unplug = app->pause_on_unplug ? 1 : 0;
@@ -1312,6 +1317,8 @@ void app_import(App *app, const SavedImage *image)
         audio_set_replay_mode(app->replay_mode);
         app->high_gain = image->high_gain == 1;
         app->wheel_speed = (uint8_t)((image->buttons >> 2 & 3) % WHEEL_SPEEDS);
+        app->battery_style = (uint8_t)(image->buttons >> 4 & 3);
+        chrome_set_battery_style(app->battery_style);
         audio_set_high_gain(app->high_gain);
     }
     for (int slot = 0; slot < SAVE_PRESETS; slot++) {

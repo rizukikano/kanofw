@@ -83,6 +83,7 @@ typedef enum Setting {
     SETTING_REPLAY_GAIN,
     SETTING_GAIN,
     SETTING_WHEEL_SPEED,
+    SETTING_BATTERY_STYLE,
     SETTING_BT_DEVICE = 100,
     SETTING_EQ_BAND = 200
 } Setting;
@@ -153,6 +154,8 @@ void chrome_nav(App *app, Canvas *canvas);
 void chrome_overlays(App *app, Canvas *canvas);
 int chrome_battery(Canvas *canvas);
 void chrome_volume(const App *app, Canvas *canvas);
+void chrome_set_battery_style(int style);
+const char *chrome_battery_style_name(int style);
 void lock_draw(App *app, Canvas *canvas);
 void format_time(char *out, uint32_t seconds);
 uint16_t ui_accent(void);

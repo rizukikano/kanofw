@@ -19,7 +19,8 @@ enum {
     APP_MAX_ALBUMS = 1024,
     APP_VOLUME_MAX = 30,
     APP_TOAST_LENGTH = 48,
-    WHEEL_SPEEDS = 3
+    WHEEL_SPEEDS = 3,
+    BATTERY_STYLES = 4
 };
 
 typedef enum AppUsb {
@@ -136,6 +137,7 @@ typedef struct App {
     uint8_t replay_mode;
     uint8_t high_gain;
     uint8_t wheel_speed;
+    uint8_t battery_style;
     uint32_t sleep_deadline;
     int8_t unlock_steps;
     bool fast_spin;

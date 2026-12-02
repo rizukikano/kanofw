@@ -26,6 +26,27 @@ static int content_bottom(const App *app)
     return viewport.y + viewport.h;
 }
 
+enum {
+    BATTERY_ICON_AND_PERCENT,
+    BATTERY_ICON,
+    BATTERY_PERCENT,
+    BATTERY_HIDDEN
+};
+
+static int battery_style;
+
+void chrome_set_battery_style(int style)
+{
+    battery_style = style;
+}
+
+const char *chrome_battery_style_name(int style)
+{
+    static const char *const NAMES[BATTERY_STYLES] = {"Icon and %", "Icon only", "Percent only",
+                                                      "Hidden"};
+    return NAMES[style];
+}
+
 int chrome_battery(Canvas *canvas)
 {
     BatteryState battery = device_battery();
@@ -33,19 +54,29 @@ int chrome_battery(Canvas *canvas)
         return SCREEN_W - MARGIN;
     }
     int right = SCREEN_W - MARGIN;
-    int body_x = right - 24;
+    int left = right;
     int body_y = 16;
     uint16_t color = battery.charging ? RGB565(0x3D, 0xDC, 0x84)
                      : battery.percent <= 15 ? COLOR_ACCENT
                                              : COLOR_TEXT;
-    gfx_round_frame(canvas, (Rect){body_x, body_y, 21, 11}, 2, 1, COLOR_TEXT_2);
-    gfx_fill(canvas, (Rect){body_x + 21, body_y + 3, 2, 5}, COLOR_TEXT_2);
-    int fill = 17 * battery.percent / 100;
-    gfx_fill(canvas, (Rect){body_x + 2, body_y + 2, fill > 0 ? fill : 1, 7}, color);
-    char text[8];
-    text_format(text, sizeof text, "%u%%", (unsigned)battery.percent);
-    gfx_text_right(canvas, &FONT_SMALL, body_x - 4, body_y - 1, text, COLOR_TEXT_2);
-    int left = body_x - 4 - gfx_text_width(&FONT_SMALL, text);
+    bool icon = battery_style == BATTERY_ICON_AND_PERCENT || battery_style == BATTERY_ICON;
+    bool percent = battery_style == BATTERY_ICON_AND_PERCENT || battery_style == BATTERY_PERCENT;
+    if (icon) {
+        int body_x = right - 24;
+        gfx_round_frame(canvas, (Rect){body_x, body_y, 21, 11}, 2, 1, COLOR_TEXT_2);
+        gfx_fill(canvas, (Rect){body_x + 21, body_y + 3, 2, 5}, COLOR_TEXT_2);
+        int fill = 17 * battery.percent / 100;
+        gfx_fill(canvas, (Rect){body_x + 2, body_y + 2, fill > 0 ? fill : 1, 7}, color);
+        left = body_x;
+    }
+    if (percent) {
+        char text[8];
+        text_format(text, sizeof text, "%u%%", (unsigned)battery.percent);
+        int edge = icon ? left - 4 : right;
+        gfx_text_right(canvas, &FONT_SMALL, edge, body_y - 1, text,
+                       icon ? COLOR_TEXT_2 : color == COLOR_TEXT ? COLOR_TEXT_2 : color);
+        left = edge - gfx_text_width(&FONT_SMALL, text);
+    }
     WirelessState wireless = wireless_state();
     if (wireless != WIRELESS_OFF && wireless != WIRELESS_NO_REPLY) {
         left -= 18;

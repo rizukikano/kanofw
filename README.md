@@ -138,6 +138,10 @@ Run them with `..\toolchains\.venv\Scripts\python.exe`.
 
 Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
 
+## Battery display
+
+Settings → **Battery display** (tap to cycle): Icon and % (default), Icon only, Percent only or Hidden. Percent only shows the number in green while charging and in red at 15% or less. The choice is saved in `kanofw.sav` and applies to every screen, including the lock screen. The Bluetooth symbol stays visible when the battery is hidden.
+
 ## Lock screen
 
 Tapping Power turns the screen off; tapping it again shows the lock screen. With music queued it

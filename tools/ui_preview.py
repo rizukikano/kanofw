@@ -49,6 +49,7 @@ SCENARIOS = [
     ["w:3", "ok", "w:2", "ok", "lock", "shot:35_lock_cjk"],
     ["back", "w:3", "ok", "w:12", "ok", "shot:55_diagnostics", "ok", "t:2500", "shot:56_stopwatch_running", "ok", "w:1", "ok", "shot:57_stopwatch_reset"],
     ["back", "w:3", "ok", "w:10", "ok", "shot:69_wheel_speed", "w:3", "shot:66_rescan_row"],
+    ["back", "w:3", "ok", "w:9", "shot:70_battery_row", "ok", "shot:71_battery_icon", "ok", "shot:72_battery_percent", "ok", "shot:73_battery_hidden", "ok", "shot:74_battery_default"],
     ["back", "w:3", "ok", "w:8", "ok", "w:1", "ok", "shot:67_button_rows"],
     ["back", "w:3", "ok", "w:1", "ok", "w:2", "ok", "w:-6", "shot:68_eq_preamp"],
     ["back", "w:3", "ok", "w:1", "ok", "w:1", "ok", "shot:52_eq_preset", "w:6", "ok", "shot:53_eq_slot_saved", "w:3", "shot:54_eq_bottom"],
