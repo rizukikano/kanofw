@@ -26,7 +26,7 @@ typedef struct Cover {
     int side;
 } Cover;
 
-bool library_cover(int album, bool large, Cover *cover);
+bool library_cover(int album, Cover *cover);
 int library_album_count(void);
 Album library_album(int index);
 int library_track_count(void);

@@ -355,7 +355,10 @@ static void load_library(void)
     if (extra_ram_enable()) {
         uintptr_t base = EXTRA_RAM_BASE + CORE1_AREA_BYTES;
         uint32_t cover_bytes = covers_memory_needed();
+        uint32_t ring_bytes = playback_ring_bytes();
         covers_set_memory((void *)base, cover_bytes);
+        playback_set_ring((void *)(base + cover_bytes), ring_bytes);
+        cover_bytes += ring_bytes;
         library_view_set_scratch((void *)base, cover_bytes);
         uint32_t audio_bytes = (playback_memory_needed() + 3u) & ~3u;
         uint32_t used = CORE1_AREA_BYTES + cover_bytes + audio_bytes;
@@ -663,7 +666,6 @@ int main(void)
         if (!screen_off && app_wants_frame(&app)) {
             service_region = "draw";
             render_frame();
-            covers_frame_done();
         } else {
             service_region = "covers";
             load_covers_when_idle();

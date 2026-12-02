@@ -10,11 +10,8 @@
 #include "tags.h"
 
 enum {
-    LARGE_SIDE = 160,
-    SMALL_SIDE = 104,
-    SMALL_SLOTS = 7,
-    LARGE_PIXELS = LARGE_SIDE * LARGE_SIDE,
-    SMALL_PIXELS = SMALL_SIDE * SMALL_SIDE,
+    COVER_SIDE = 160,
+    COVER_PIXELS = COVER_SIDE * COVER_SIDE,
     PENDING_MAX = 8,
     NO_ALBUM = -1
 };
@@ -22,22 +19,14 @@ enum {
 typedef struct Slot {
     int album;
     int side;
-    uint32_t used;
     uint16_t *pixels;
 } Slot;
 
-typedef struct Request {
-    int16_t album;
-    bool large;
-} Request;
-
 static uint16_t *pixel_memory;
-static Slot large_slot;
-static Slot small_slots[SMALL_SLOTS];
-static Request pending[PENDING_MAX];
+static Slot slot;
+static int16_t pending[PENDING_MAX];
 static int pending_count;
 static uint8_t missing[INDEX_MAX_ALBUMS / 8];
-static uint32_t epoch;
 static FatEntry file;
 static TrackTags tags;
 
@@ -50,13 +39,13 @@ static uint32_t decoder_scratch_bytes(void)
 
 uint32_t covers_memory_needed(void)
 {
-    return (LARGE_PIXELS + SMALL_SLOTS * SMALL_PIXELS) * sizeof(uint16_t) + decoder_scratch_bytes();
+    return COVER_PIXELS * sizeof(uint16_t) + decoder_scratch_bytes();
 }
 
 void covers_set_memory(void *memory, uint32_t bytes)
 {
     pixel_memory = bytes >= covers_memory_needed() ? memory : NULL;
-    uint32_t pixel_bytes = (LARGE_PIXELS + SMALL_SLOTS * SMALL_PIXELS) * (uint32_t)sizeof(uint16_t);
+    uint32_t pixel_bytes = COVER_PIXELS * (uint32_t)sizeof(uint16_t);
     uint8_t *decoder_scratch = pixel_memory != NULL ? (uint8_t *)memory + pixel_bytes : NULL;
     uint32_t scratch_bytes = pixel_memory != NULL ? decoder_scratch_bytes() : 0;
     png_set_memory(decoder_scratch, scratch_bytes);
@@ -66,20 +55,9 @@ void covers_set_memory(void *memory, uint32_t bytes)
 
 void covers_reset(void)
 {
-    large_slot = (Slot){NO_ALBUM, 0, 0, pixel_memory};
-    for (int index = 0; index < SMALL_SLOTS; index++) {
-        uint16_t *pixels = pixel_memory != NULL ? pixel_memory + LARGE_PIXELS + index * SMALL_PIXELS
-                                                : NULL;
-        small_slots[index] = (Slot){NO_ALBUM, 0, 0, pixels};
-    }
+    slot = (Slot){NO_ALBUM, 0, pixel_memory};
     pending_count = 0;
-    epoch = 2;
     memset(missing, 0, sizeof missing);
-}
-
-void covers_frame_done(void)
-{
-    epoch++;
 }
 
 bool covers_wanted(void)
@@ -87,20 +65,10 @@ bool covers_wanted(void)
     return pending_count > 0;
 }
 
-static Slot *find_small(int album)
-{
-    for (int index = 0; index < SMALL_SLOTS; index++) {
-        if (small_slots[index].album == album) {
-            return &small_slots[index];
-        }
-    }
-    return NULL;
-}
-
-static void request(int album, bool large)
+static void request(int album)
 {
     for (int index = 0; index < pending_count; index++) {
-        if (pending[index].album == album && pending[index].large == large) {
+        if (pending[index] == album) {
             return;
         }
     }
@@ -108,7 +76,7 @@ static void request(int album, bool large)
         memmove(pending, pending + 1, (PENDING_MAX - 1) * sizeof pending[0]);
         pending_count--;
     }
-    pending[pending_count++] = (Request){(int16_t)album, large};
+    pending[pending_count++] = (int16_t)album;
 }
 
 static bool known_missing(int album)
@@ -116,41 +84,19 @@ static bool known_missing(int album)
     return (missing[album / 8] >> (album % 8) & 1u) != 0;
 }
 
-bool library_cover(int album, bool large, Cover *cover)
+bool library_cover(int album, Cover *cover)
 {
-    if (album < 0 || album >= INDEX_MAX_ALBUMS || large_slot.pixels == NULL) {
+    if (album < 0 || album >= INDEX_MAX_ALBUMS || slot.pixels == NULL) {
         return false;
     }
-    Slot *exact = large ? (large_slot.album == album ? &large_slot : NULL) : find_small(album);
-    Slot *other = large ? find_small(album) : (large_slot.album == album ? &large_slot : NULL);
-    if (exact == NULL && !known_missing(album)) {
-        request(album, large);
-    }
-    Slot *slot = exact != NULL ? exact : other;
-    if (slot == NULL) {
+    if (slot.album != album) {
+        if (!known_missing(album)) {
+            request(album);
+        }
         return false;
     }
-    slot->used = epoch;
-    *cover = (Cover){slot->pixels, slot->side};
+    *cover = (Cover){slot.pixels, slot.side};
     return true;
-}
-
-static Slot *slot_for(bool large)
-{
-    if (large) {
-        return &large_slot;
-    }
-    Slot *choice = NULL;
-    for (int index = 0; index < SMALL_SLOTS; index++) {
-        Slot *slot = &small_slots[index];
-        if (slot->album == NO_ALBUM) {
-            return slot;
-        }
-        if (slot->used + 1 < epoch && (choice == NULL || slot->used < choice->used)) {
-            choice = slot;
-        }
-    }
-    return choice;
 }
 
 static bool read_file(void *context, uint32_t offset, void *buffer, uint32_t length)
@@ -170,15 +116,14 @@ static JpegResult decode_picture(const ByteSource *source, uint32_t offset, uint
     return png_decode_square(source, offset, length, output, spare, spare_bytes);
 }
 
-static JpegResult decode(int album, Slot *slot, bool (*keep_going)(void *context), void *context)
+static JpegResult decode(int album, Slot *target, bool (*keep_going)(void *context), void *context)
 {
     const LibraryIndex *index = library_view_index();
     const IndexTrack *track = &index->tracks[index->albums[album].first_track];
     file = (FatEntry){.size = track->size, .first_cluster = track->first_cluster,
                       .contiguous = track->contiguous != 0};
     ByteSource source = {read_file, NULL, file.size};
-    JpegOutput output = {slot->pixels, slot == &large_slot ? LARGE_SIDE : SMALL_SIDE, 0, keep_going,
-                         context};
+    JpegOutput output = {target->pixels, COVER_SIDE, 0, keep_going, context};
     JpegResult result = JPEG_UNSUPPORTED;
     if (tags_read(&source, &tags) && tags.picture_size != 0) {
         result = decode_picture(&source, tags.picture_offset, tags.picture_size, &output);
@@ -191,7 +136,7 @@ static JpegResult decode(int album, Slot *slot, bool (*keep_going)(void *context
         output.side = 0;
         result = decode_picture(&image, 0, file.size, &output);
     }
-    slot->side = output.side;
+    target->side = output.side;
     return result;
 }
 
@@ -201,24 +146,22 @@ bool covers_service(bool (*keep_going)(void *context), void *context)
     if (pending_count == 0 || index == NULL || pixel_memory == NULL) {
         return false;
     }
-    Request wanted = pending[pending_count - 1];
-    Slot *slot = slot_for(wanted.large);
-    if (slot == NULL || wanted.album >= index->album_count || known_missing(wanted.album)) {
+    int wanted = pending[pending_count - 1];
+    if (wanted >= index->album_count || known_missing(wanted)) {
         pending_count--;
         return false;
     }
-    slot->album = NO_ALBUM;
-    JpegResult result = decode(wanted.album, slot, keep_going, context);
+    slot.album = NO_ALBUM;
+    JpegResult result = decode(wanted, &slot, keep_going, context);
     if (result == JPEG_ABORTED) {
         return false;
     }
     pending_count--;
-    if (result != JPEG_OK || slot->side == 0) {
-        missing[wanted.album / 8] |= (uint8_t)(1u << (wanted.album % 8));
+    if (result != JPEG_OK || slot.side == 0) {
+        missing[wanted / 8] |= (uint8_t)(1u << (wanted % 8));
         return false;
     }
-    slot->album = wanted.album;
-    slot->used = epoch;
+    slot.album = wanted;
     return true;
 }
 
@@ -237,7 +180,8 @@ CoverSurvey covers_survey(int limit)
     if (index == NULL || pixel_memory == NULL) {
         return survey;
     }
-    Slot scratch = {NO_ALBUM, 0, 0, small_slots[0].pixels};
+    slot.album = NO_ALBUM;
+    Slot scratch = {NO_ALBUM, 0, pixel_memory};
     for (int album = 0; album < index->album_count && album < limit; album++) {
         survey.checked++;
         JpegResult result = decode(album, &scratch, NULL, NULL);

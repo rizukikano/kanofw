@@ -94,52 +94,41 @@ class CoversTest(unittest.TestCase):
         self.assertEqual(lines[1], "loaded 16 tracks, 16 albums")
         return lines[2:]
 
-    def assert_color(self, line, album, size, side):
+    def assert_color(self, line, album, side=160):
         prefix, _, values = line.partition(": side ")
-        self.assertEqual(prefix, f"want {album} {size}")
+        self.assertEqual(prefix, f"want {album}")
         got_side, _, red, green, blue = values.split()
         self.assertEqual(int(got_side), side)
         for got, wanted in zip((int(red), int(green), int(blue)), COLORS[album]):
             self.assertLess(abs(got - wanted), 16)
 
     def test_first_request_misses_then_the_cover_arrives_after_service(self):
-        lines = self.run_steps("want:2:S", "wanted", "service", "wanted", "want:2:S")
-        self.assertEqual(lines[:4], ["want 2 S: none", "wanted: 1", "service: 1", "wanted: 0"])
-        self.assert_color(lines[4], 2, "S", 104)
+        lines = self.run_steps("want:2", "wanted", "service", "wanted", "want:2")
+        self.assertEqual(lines[:4], ["want 2: none", "wanted: 1", "service: 1", "wanted: 0"])
+        self.assert_color(lines[4], 2)
 
-    def test_large_cover_is_decoded_at_160(self):
-        lines = self.run_steps("want:5:L", "service", "want:5:L")
-        self.assert_color(lines[2], 5, "L", 160)
-
-    def test_large_request_shows_the_small_cover_until_the_large_one_is_ready(self):
-        lines = self.run_steps("want:1:S", "service", "want:1:L", "wanted", "service", "want:1:L")
-        self.assert_color(lines[2], 1, "L", 104)
-        self.assertEqual(lines[3:5], ["wanted: 1", "service: 1"])
-        self.assert_color(lines[5], 1, "L", 160)
+    def test_a_new_album_replaces_the_previous_cover(self):
+        lines = self.run_steps("want:5", "service", "want:5", "want:1", "service", "want:1", "want:5")
+        self.assert_color(lines[2], 5)
+        self.assert_color(lines[5], 1)
+        self.assertEqual(lines[6], "want 5: none")
 
     def test_album_without_a_picture_is_asked_for_only_once(self):
-        lines = self.run_steps(f"want:{NO_PICTURE}:S", "service", f"want:{NO_PICTURE}:S", "wanted")
-        self.assertEqual(lines, [f"want {NO_PICTURE} S: none", "service: 0",
-                                 f"want {NO_PICTURE} S: none", "wanted: 0"])
+        lines = self.run_steps(f"want:{NO_PICTURE}", "service", f"want:{NO_PICTURE}", "wanted")
+        self.assertEqual(lines, [f"want {NO_PICTURE}: none", "service: 0",
+                                 f"want {NO_PICTURE}: none", "wanted: 0"])
 
     def test_album_without_embedded_art_uses_the_cover_image_in_its_folder(self):
-        lines = self.run_steps(f"want:{FOLDER_ART}:L", "service", f"want:{FOLDER_ART}:L")
-        prefix, _, values = lines[2].partition(": side ")
-        self.assertEqual(prefix, f"want {FOLDER_ART} L")
-        side, _, *rgb = values.split()
-        side, rgb = int(side), [int(value) for value in rgb]
-        self.assertEqual(side, 160)
-        for got, wanted in zip(rgb, FOLDER_COLOR):
-            self.assertLess(abs(got - wanted), 16)
+        self.check_color_cover(FOLDER_ART, FOLDER_COLOR, 16)
 
-    def check_color_cover(self, album, color):
-        lines = self.run_steps(f"want:{album}:L", "service", f"want:{album}:L")
+    def check_color_cover(self, album, color, tolerance=9):
+        lines = self.run_steps(f"want:{album}", "service", f"want:{album}")
         prefix, _, values = lines[2].partition(": side ")
-        self.assertEqual(prefix, f"want {album} L")
+        self.assertEqual(prefix, f"want {album}")
         side, _, *rgb = values.split()
         self.assertEqual(int(side), 160)
         for got, wanted in zip((int(value) for value in rgb), color):
-            self.assertLess(abs(got - wanted), 9)
+            self.assertLess(abs(got - wanted), tolerance)
 
     def test_embedded_png_cover_is_decoded(self):
         self.check_color_cover(PNG_ART, PNG_COLOR)
@@ -148,50 +137,25 @@ class CoversTest(unittest.TestCase):
         self.check_color_cover(PNG_FOLDER_ART, PNG_FOLDER_COLOR)
 
     def test_cover_in_an_unsupported_format_falls_back_to_the_placeholder(self):
-        lines = self.run_steps(f"want:{UNSUPPORTED_ART}:L", "service", f"want:{UNSUPPORTED_ART}:L",
+        lines = self.run_steps(f"want:{UNSUPPORTED_ART}", "service", f"want:{UNSUPPORTED_ART}",
                                "wanted")
-        self.assertEqual(lines, [f"want {UNSUPPORTED_ART} L: none", "service: 0",
-                                 f"want {UNSUPPORTED_ART} L: none", "wanted: 0"])
+        self.assertEqual(lines, [f"want {UNSUPPORTED_ART}: none", "service: 0",
+                                 f"want {UNSUPPORTED_ART}: none", "wanted: 0"])
 
     def test_progressive_cover_is_decoded_at_full_slot_size(self):
-        lines = self.run_steps(f"want:{PROGRESSIVE}:L", "service", f"want:{PROGRESSIVE}:L")
+        lines = self.run_steps(f"want:{PROGRESSIVE}", "service", f"want:{PROGRESSIVE}")
         prefix, _, values = lines[2].partition(": side ")
-        self.assertEqual(prefix, f"want {PROGRESSIVE} L")
+        self.assertEqual(prefix, f"want {PROGRESSIVE}")
         side, _, *rgb = values.split()
         self.assertEqual(int(side), 160)
         for got in rgb:
             self.assertLess(abs(int(got) - 9), 9)
 
     def test_aborted_decode_stays_queued_and_succeeds_later(self):
-        lines = self.run_steps("want:3:S", "abort", "wanted", "want:3:S", "service", "want:3:S")
-        self.assertEqual(lines[:4], ["want 3 S: none", "abort: 0", "wanted: 1", "want 3 S: none"])
+        lines = self.run_steps("want:3", "abort", "wanted", "want:3", "service", "want:3")
+        self.assertEqual(lines[:4], ["want 3: none", "abort: 0", "wanted: 1", "want 3: none"])
         self.assertEqual(lines[4], "service: 1")
-        self.assert_color(lines[5], 3, "S", 104)
-
-    def test_visible_covers_are_never_evicted_for_one_more(self):
-        slots = 7
-        steps = []
-        for album in range(slots):
-            steps += [f"want:{album}:S", "service"]
-        steps += ["frame"] + [f"want:{album}:S" for album in range(slots + 1)] + ["frame", "service"]
-        steps += [f"want:{album}:S" for album in range(slots + 1)]
-        lines = self.run_steps(*steps)
-        final = lines[-(slots + 1):]
-        for album in range(slots):
-            self.assert_color(final[album], album, "S", 104)
-        self.assertEqual(final[slots], f"want {slots} S: none")
-
-    def test_cover_not_drawn_for_two_frames_gives_its_slot_to_a_new_one(self):
-        steps = []
-        for album in range(8):
-            steps += [f"want:{album}:S", "service"]
-        steps += ["frame"] + [f"want:{album}:S" for album in range(1, 8)]
-        steps += ["frame"] + [f"want:{album}:S" for album in range(1, 9)]
-        steps += ["frame", "service", "want:8:S", "want:0:S", "want:1:S"]
-        lines = self.run_steps(*steps)
-        self.assert_color(lines[-3], 8, "S", 104)
-        self.assertEqual(lines[-2], "want 0 S: none")
-        self.assert_color(lines[-1], 1, "S", 104)
+        self.assert_color(lines[5], 3)
 
 
 if __name__ == "__main__":

@@ -30,26 +30,25 @@ static bool never(void *context)
 static void want(const char *argument)
 {
     int album = atoi(argument);
-    bool large = strchr(argument, 'L') != NULL;
     Cover cover;
-    if (!library_cover(album, large, &cover)) {
-        printf("want %d %c: none\n", album, large ? 'L' : 'S');
+    if (!library_cover(album, &cover)) {
+        printf("want %d: none\n", album);
         return;
     }
     uint16_t center = cover.pixels[(cover.side / 2) * cover.side + cover.side / 2];
-    printf("want %d %c: side %d rgb %d %d %d\n", album, large ? 'L' : 'S', cover.side,
+    printf("want %d: side %d rgb %d %d %d\n", album, cover.side,
            (center >> 11) * 255 / 31, (center >> 5 & 63) * 255 / 63, (center & 31) * 255 / 31);
 }
 
 int main(int argc, char **argv)
 {
     Cover before;
-    printf("before load: %d\n", library_cover(0, false, &before));
+    printf("before load: %d\n", library_cover(0, &before));
     FILE *image = argc > 1 ? fopen(argv[1], "rb") : NULL;
     if (image == NULL || !fat_mount(&fat, (BlockDevice){read_sectors, image})) {
         return 3;
     }
-    static _Alignas(8) uint8_t memory[(160 * 160 + 8 * 104 * 104) * 2 + 40000];
+    static _Alignas(8) uint8_t memory[160 * 160 * 2 + 40000];
     covers_set_memory(memory, covers_memory_needed());
     static IndexTrack track_storage[INDEX_MAX_TRACKS];
     library_view_set_memory(track_storage, sizeof track_storage);
@@ -62,8 +61,6 @@ int main(int argc, char **argv)
             printf("service: %d\n", covers_service(always, NULL));
         } else if (strcmp(argv[index], "abort") == 0) {
             printf("abort: %d\n", covers_service(never, NULL));
-        } else if (strcmp(argv[index], "frame") == 0) {
-            covers_frame_done();
         } else if (strcmp(argv[index], "wanted") == 0) {
             printf("wanted: %d\n", covers_wanted());
         }

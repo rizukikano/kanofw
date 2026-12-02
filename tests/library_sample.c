@@ -161,23 +161,20 @@ uint16_t library_genre_color(int index)
     return GENRE_COLORS[index];
 }
 
-bool library_cover(int album, bool large, Cover *cover)
+bool library_cover(int album, Cover *cover)
 {
-    enum { SMALL = 52, LARGE = 112 };
-    static uint16_t small[SMALL * SMALL];
-    static uint16_t big[LARGE * LARGE];
+    enum { SIDE = 112 };
+    static uint16_t pixels[SIDE * SIDE];
     if (album != 1 && album != 4) {
         return false;
     }
-    int side = large ? LARGE : SMALL;
-    uint16_t *pixels = large ? big : small;
-    for (int y = 0; y < side; y++) {
-        for (int x = 0; x < side; x++) {
-            int ring = ((x - side / 2) * (x - side / 2) + (y - side / 2) * (y - side / 2)) * 64 /
-                       (side * side);
-            pixels[y * side + x] = RGB565(40 + x * 200 / side, 30 + ring * 12, 220 - y * 180 / side);
+    for (int y = 0; y < SIDE; y++) {
+        for (int x = 0; x < SIDE; x++) {
+            int ring = ((x - SIDE / 2) * (x - SIDE / 2) + (y - SIDE / 2) * (y - SIDE / 2)) * 64 /
+                       (SIDE * SIDE);
+            pixels[y * SIDE + x] = RGB565(40 + x * 200 / SIDE, 30 + ring * 12, 220 - y * 180 / SIDE);
         }
     }
-    *cover = (Cover){pixels, side};
+    *cover = (Cover){pixels, SIDE};
     return true;
 }

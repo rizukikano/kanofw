@@ -66,7 +66,7 @@ void ui_cover(Canvas *canvas, Rect rect, int radius, int album)
     const Album info_value = library_album(album);
     const Album *info = &info_value;
     Cover cover;
-    if (library_cover(album, rect.w > 110, &cover)) {
+    if (library_cover(album, &cover)) {
         gfx_image_round(canvas, rect, radius, cover.pixels, cover.side);
         return;
     }

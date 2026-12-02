@@ -24,7 +24,7 @@
 #define DMA_CONTROL_LOW_LOOPED 0x18909124u
 
 enum {
-    RING_BLOCKS = 7,
+    RING_BLOCKS = 9,
     BLOCK_WORDS = 4088,
     RING_WORDS = RING_BLOCKS * BLOCK_WORDS,
     RING_FRAMES = RING_WORDS / 2,
@@ -61,7 +61,7 @@ typedef struct PlaybackMemory {
     } stream;
 } PlaybackMemory;
 
-static uint32_t ring_storage[RING_WORDS];
+static uint32_t *ring_storage;
 static DmaItem items[RING_BLOCKS];
 static PcmRing ring;
 static PlaybackMemory *memory;
@@ -123,6 +123,16 @@ uint32_t playback_memory_needed(void)
     return sizeof(PlaybackMemory);
 }
 
+uint32_t playback_ring_bytes(void)
+{
+    return RING_WORDS * sizeof(uint32_t);
+}
+
+void playback_set_ring(void *area, uint32_t bytes)
+{
+    ring_storage = bytes >= RING_WORDS * sizeof(uint32_t) ? area : NULL;
+}
+
 void playback_set_memory(void *area, uint32_t bytes)
 {
     memory = bytes >= sizeof(PlaybackMemory) ? area : NULL;
@@ -134,7 +144,7 @@ static uint32_t read_frame(void)
 {
     uint32_t address = dmac_source();
     uint32_t base = (uint32_t)(uintptr_t)ring_storage;
-    if (address < base || address >= base + sizeof ring_storage) {
+    if (address < base || address >= base + RING_WORDS * sizeof(uint32_t)) {
         return 0;
     }
     return (address - base) / (WORDS_PER_FRAME * 4);
@@ -385,7 +395,7 @@ static void prefill(void)
 
 static bool open_output(uint32_t rate)
 {
-    if (dac_start(rate) != DAC_OK) {
+    if (ring_storage == NULL || dac_start(rate) != DAC_OK) {
         return false;
     }
     dac_set_gain(high_gain);
