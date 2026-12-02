@@ -25,8 +25,8 @@ enum {
     HEADER_H = 44,
     NAV_H = 46,
     NAV_Y = SCREEN_H - NAV_H,
-    UI_MAX_ITEMS = 1100,
-    UI_MAX_LIST = 512,
+    UI_MAX_ITEMS = 5100,
+    UI_MAX_LIST = 5000,
     MARGIN = 12,
     FOCUS_MARGIN = 16,
     TAIL_SCROLL_STEP = 40,
@@ -121,7 +121,7 @@ typedef struct Ui {
 } Ui;
 
 typedef struct TrackList {
-    uint16_t tracks[UI_MAX_LIST];
+    uint16_t *tracks;
     int count;
 } TrackList;
 

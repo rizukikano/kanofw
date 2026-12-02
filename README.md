@@ -54,7 +54,7 @@ screen. The bottom bar has four tabs:
 - **Home**: a category pill on top, then the list. Pressing OK on the pill moves to the next category:
   Albums, Artists, Genres, Recently played, Favorites, then back to Albums. Artists open a list of
   their albums, albums and genres open their songs. Favorites lists liked albums, then liked songs.
-- **All songs**: Shuffle all, then every song (the first 512).
+- **All songs**: Shuffle all, then every song (up to 5,000).
 - **Playlist**: the `.m3u` and `.m3u8` files on the card.
 - **Settings**.
 

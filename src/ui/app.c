@@ -16,6 +16,7 @@ enum {
 };
 
 static Ui shared_ui;
+static uint16_t list_storage[UI_MAX_LIST];
 
 View *app_view(App *app)
 {
@@ -66,15 +67,13 @@ static void add_track(TrackList *list, int track)
 
 static bool track_matches(const App *app, const View *view, int track)
 {
-    const Album album_value = library_album(library_track(track).album);
-    const Album *album = &album_value;
     switch (view->kind) {
     case VIEW_SONGS:
         return true;
     case VIEW_ALBUM:
         return library_track(track).album == view->arg;
     case VIEW_ARTIST:
-        return album->artist == view->arg;
+        return library_album(library_track(track).album).artist == view->arg;
     case VIEW_PLAYER_MENU:
         return library_track(track).album == view->arg;
     case VIEW_TRACKS:
@@ -82,7 +81,7 @@ static bool track_matches(const App *app, const View *view, int track)
         case SOURCE_LIKED:
             return app_is_liked(app, track);
         case SOURCE_GENRE:
-            return album->genre == view->arg >> 4;
+            return library_album(library_track(track).album).genre == view->arg >> 4;
         default:
             return true;
         }
@@ -93,6 +92,7 @@ static bool track_matches(const App *app, const View *view, int track)
 
 void app_view_tracks(const App *app, const View *view, TrackList *list)
 {
+    list->tracks = list_storage;
     list->count = 0;
     int total = library_track_count();
     if (view->kind == VIEW_HOME && app->home_category == HOME_FAVORITES) {
@@ -374,12 +374,10 @@ static void play_view(App *app, int start, bool shuffle)
 
 static void shuffle_everything(App *app)
 {
-    TrackList list = {.count = 0};
+    TrackList list = {list_storage, 0};
     int total = library_track_count();
-    int picks = total < UI_MAX_LIST ? total : UI_MAX_LIST;
-    int phase = picks > 0 ? (int)(app->now % (uint32_t)(total / picks)) : 0;
-    for (int pick = 0; pick < picks; pick++) {
-        add_track(&list, (int)((int64_t)pick * total / picks) + phase);
+    for (int track = 0; track < total; track++) {
+        add_track(&list, track);
     }
     play_list(app, &list, -1, true, "All songs");
 }
@@ -1271,7 +1269,7 @@ static bool saved_like(const SavedImage *image, uint32_t id)
 static void restore_resume_point(App *app, const SavedImage *image, int track)
 {
     Album album = library_album(library_track(track).album);
-    static uint16_t tracks[QUEUE_MAX];
+    uint16_t *tracks = list_storage;
     int count = album.track_count < QUEUE_MAX ? album.track_count : QUEUE_MAX;
     int start = track - album.first_track;
     if (start < 0 || start >= count) {
