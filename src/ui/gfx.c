@@ -84,17 +84,6 @@ void gfx_fill(Canvas *canvas, Rect rect, uint16_t color)
     }
 }
 
-void gfx_dim(Canvas *canvas, Rect rect)
-{
-    Span span = clip_span(canvas, rect);
-    for (int y = span.y0; y < span.y1; y++) {
-        uint16_t *row = pixel_at(canvas, 0, y);
-        for (int x = span.x0; x < span.x1; x++) {
-            row[x] = (uint16_t)(row[x] >> 2 & 0x39E7u);
-        }
-    }
-}
-
 static int corner_offset(int position, int start, int length, int radius)
 {
     if (position < start + radius) {

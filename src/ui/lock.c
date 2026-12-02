@@ -2,11 +2,10 @@
 #include "ui.h"
 
 enum {
-    TOP_BAND = 40,
-    BOTTOM_BAND = 256,
-    LINE_Y = BOTTOM_BAND + 10,
+    ART_Y = (SCREEN_H - SCREEN_W) / 2,
+    LINE_Y = ART_Y + SCREEN_W + 5,
     BAR_X = 28,
-    HINT_Y = 296,
+    HINT_Y = 302,
     TEXT_W = SCREEN_W - 32
 };
 
@@ -35,15 +34,7 @@ static void draw_playing(App *app, Canvas *canvas)
 {
     int track = app_current_track(app);
     const Album album = library_album(library_track(track).album);
-    Cover cover;
-    if (library_cover(library_track(track).album, &cover)) {
-        gfx_image_round(canvas, (Rect){(SCREEN_W - SCREEN_H) / 2, 0, SCREEN_H, SCREEN_H}, 0,
-                        cover.pixels, cover.side);
-        gfx_dim(canvas, (Rect){0, BOTTOM_BAND, SCREEN_W, SCREEN_H - BOTTOM_BAND});
-    } else {
-        ui_cover(canvas, (Rect){0, 0, SCREEN_W, BOTTOM_BAND}, 0, library_track(track).album);
-    }
-    gfx_dim(canvas, (Rect){0, 0, SCREEN_W, TOP_BAND});
+    ui_cover(canvas, (Rect){0, ART_Y, SCREEN_W, SCREEN_W}, 0, library_track(track).album);
     char line[160];
     text_format(line, sizeof line, "%s \xE2\x80\xA2 %s", library_track_title(track),
                 library_artist(album.artist));
@@ -52,9 +43,8 @@ static void draw_playing(App *app, Canvas *canvas)
 
 void lock_draw(App *app, Canvas *canvas)
 {
-    bool playing = app_has_player(app);
-    uint16_t ink = playing ? COLOR_TEXT : COLOR_TEXT_2;
-    if (playing) {
+    uint16_t ink = COLOR_TEXT_2;
+    if (app_has_player(app)) {
         draw_playing(app, canvas);
     } else {
         draw_idle(canvas);
