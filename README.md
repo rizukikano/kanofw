@@ -51,8 +51,8 @@ status (when a song is loaded), headphone gain (Lo or Hi), Bluetooth and the bat
 Every list is one vertical column of text rows; album art appears only in Now Playing and on the lock
 screen. The bottom bar has four tabs:
 
-- **Home**: a category pill on top, then the list. Pressing OK on the pill moves to the next category:
-  Albums, Artists, Genres, Recently played, Favorites, then back to Albums. Artists open a list of
+- **Home**: the categories side by side on top (the current one in a pill), then the list. Pressing OK on that row moves to the next category:
+  Albums, Artists, Genres, Recent (recently played), Favorites, then back to Albums. Artists open a list of
   their albums, albums and genres open their songs. Favorites lists liked albums, then liked songs.
 - **All songs**: Shuffle all, then every song (up to 5,000).
 - **Playlist**: the `.m3u` and `.m3u8` files on the card.

@@ -80,21 +80,51 @@ static int action_row(Ui *ui, int y, Action action, const char *label)
     return y + TEXT_ROW;
 }
 
+static const char *category_label(int category)
+{
+    return category == HOME_RECENT ? "Recent" : app_category_name(category);
+}
+
 static void category_pill(Ui *ui)
 {
-    char label[40];
-    text_format(label, sizeof label, "%s  %d/%d", app_category_name(ui->app->home_category),
-                ui->app->home_category + 1, HOME_CATEGORIES);
-    int width = gfx_text_width(&FONT_LABEL, label) + 28;
+    enum { PAD = 10, GAP = 2 };
+    int selected = ui->app->home_category;
+    int widths[HOME_CATEGORIES];
+    int total = 0;
+    int before = 0;
+    for (int category = 0; category < HOME_CATEGORIES; category++) {
+        widths[category] = gfx_text_width(&FONT_LABEL, category_label(category)) + 2 * PAD;
+        before = category == selected ? total : before;
+        total += widths[category] + (category > 0 ? GAP : 0);
+        before += category < selected ? GAP : 0;
+    }
+    int room = SCREEN_W - 2 * MARGIN;
+    int shift = before + widths[selected] / 2 - room / 2;
+    shift = shift > total - room ? total - room : shift;
+    shift = shift < 0 ? 0 : shift;
     Rect screen;
     bool focused;
-    if (ui_item(ui, (Rect){MARGIN, PILL_Y, width, PILL_H}, -1, ITEM_ACTION, ACTION_NEXT_CATEGORY,
-                &screen, &focused)) {
-        gfx_round_rect(ui->canvas, screen, PILL_H / 2, focused ? COLOR_TEXT : COLOR_CHIP);
-        gfx_text(ui->canvas, &FONT_LABEL, screen.x + 14,
-                 screen.y + (PILL_H - FONT_LABEL.line_height) / 2, label,
-                 focused ? COLOR_BLACK : COLOR_TEXT, 0);
+    if (!ui_item(ui, (Rect){MARGIN, PILL_Y, room, PILL_H}, -1, ITEM_ACTION, ACTION_NEXT_CATEGORY,
+                 &screen, &focused)) {
+        return;
     }
+    Rect outer = ui->canvas->clip;
+    int top = screen.y > outer.y ? screen.y : outer.y;
+    int bottom = screen.y + screen.h < outer.y + outer.h ? screen.y + screen.h : outer.y + outer.h;
+    ui->canvas->clip = (Rect){screen.x, top, screen.w, bottom > top ? bottom - top : 0};
+    int x = screen.x - shift;
+    for (int category = 0; category < HOME_CATEGORIES; category++) {
+        Rect chip = {x, screen.y, widths[category], PILL_H};
+        bool current = category == selected;
+        if (current) {
+            gfx_round_rect(ui->canvas, chip, PILL_H / 2, focused ? COLOR_TEXT : COLOR_CHIP);
+        }
+        gfx_text(ui->canvas, &FONT_LABEL, chip.x + PAD,
+                 chip.y + (PILL_H - FONT_LABEL.line_height) / 2, category_label(category),
+                 current ? (focused ? COLOR_BLACK : COLOR_TEXT) : COLOR_TEXT_2, 0);
+        x += widths[category] + GAP;
+    }
+    ui->canvas->clip = outer;
 }
 
 static void build_home(Ui *ui)
