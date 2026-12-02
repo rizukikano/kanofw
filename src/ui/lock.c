@@ -52,7 +52,8 @@ static void draw_playing(App *app, Canvas *canvas)
     int filled = duration > 0 ? (int)((uint64_t)app->player.position_ms * BAR_W / (duration * 1000))
                               : 0;
     gfx_round_rect(canvas, (Rect){BAR_X, BAR_Y, BAR_W, 3}, 1, COLOR_TRACK);
-    gfx_round_rect(canvas, (Rect){BAR_X, BAR_Y, filled > BAR_W ? BAR_W : filled, 3}, 1, COLOR_TEXT);
+    gfx_round_rect(canvas, (Rect){BAR_X, BAR_Y, filled > BAR_W ? BAR_W : filled, 3}, 1,
+                   app->player.playing ? COLOR_ACCENT : COLOR_TEXT);
 }
 
 void lock_draw(App *app, Canvas *canvas)
