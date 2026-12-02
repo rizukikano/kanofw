@@ -24,9 +24,9 @@ Album art comes from the picture embedded in an album's first track. If that is 
 
 | Input | Action |
 |---|---|
-| Scroll wheel | Move focus, one row per two wheel steps. Settings → **Wheel speed** changes that: Normal (two steps), Slow (three) or Fast (every step). In Library → Albums or Artists, a fast spin (10 rows at 12 per second or more) jumps letter by letter and shows the letter; pause to return to single steps |
+| Scroll wheel | Move focus, one row per two wheel steps. Settings → **Wheel speed** changes that: Normal (two steps), Slow (three) or Fast (every step). On Home → Albums or Artists, a fast spin (10 rows at 12 per second or more) jumps letter by letter and shows the letter; pause to return to single steps |
 | OK tap | Select |
-| OK double press | Back; on a top-level tab, jump to the bottom bar (and back) |
+| OK double press | Back. On Home, first back to the category pill; on a top-level tab, jump to the bottom bar (and back) |
 | OK hold | Open or close Now Playing. On a song row other than the playing one, while music is queued: play that song next; hold again to move it to the end of the queue |
 | VOL+ / VOL- | Volume (shown as an overlay) |
 | Power tap | Screen off / on |
@@ -40,7 +40,23 @@ off or locked.
 
 At power-on the name "kanofw" fades in for about 0.7 s before the library loads.
 
-The top bar of Home, Explore, Library and Settings shows, from the left: headphone gain (Lo or Hi), Bluetooth and the battery.
+The top bar of Home, All songs, Playlist and Settings shows the screen title and, from the left: play
+status (when a song is loaded), headphone gain (Lo or Hi), Bluetooth and the battery.
+
+## Screens
+
+Every list is one vertical column of text rows; album art appears only in Now Playing and on the lock
+screen. The bottom bar has four tabs:
+
+- **Home**: a category pill on top, then the list. Pressing OK on the pill moves to the next category:
+  Albums, Artists, Genres, Recently played, Favorites, then back to Albums. Artists open a list of
+  their albums, albums and genres open their songs. Favorites lists liked albums, then liked songs.
+- **All songs**: Shuffle all, then every song (the first 512).
+- **Playlist**: the `.m3u` and `.m3u8` files on the card.
+- **Settings**.
+
+Album, artist, genre and playlist pages start with a Shuffle row; pressing OK on a song plays the
+list from there. OK hold opens or closes Now Playing.
 
 ## Layout
 
@@ -205,7 +221,7 @@ first core.
 
 ## Playlists
 
-Library → **Playlists** lists every `.m3u` and `.m3u8` file on the card (up to 16, 512 songs each),
+The **Playlist** tab lists every `.m3u` and `.m3u8` file on the card (up to 16, 512 songs each),
 sorted by name; tap one to see and play its songs. Lines starting with `#` are skipped, and a UTF-8
 byte order mark, Windows line endings and `\` separators are handled. Each line is looked up
 relative to the playlist's folder (absolute `/...` paths and `D:\...` paths work too); if that fails,

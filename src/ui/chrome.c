@@ -5,23 +5,22 @@
 #include "ui.h"
 
 enum {
-    MINI_ART = 40,
     TAB_COUNT = 4,
     TAB_WIDTH = SCREEN_W / TAB_COUNT,
     VOLUME_BAR_X = 72,
     VOLUME_BAR_W = 104
 };
 
-static const char *const TAB_LABELS[TAB_COUNT] = {"Home", "Explore", "Library", "Settings"};
+static const char *const TAB_LABELS[TAB_COUNT] = {"Home", "All songs", "Playlist", "Settings"};
 
 static const Icon *tab_icon(int tab)
 {
-    static const Icon *const ICONS[TAB_COUNT] = {&ICON_HOME_24, &ICON_EXPLORE_24,
-                                                 &ICON_LIBRARY_MUSIC_24, &ICON_SETTINGS_24};
+    static const Icon *const ICONS[TAB_COUNT] = {&ICON_HOME_24, &ICON_LIBRARY_MUSIC_24,
+                                                 &ICON_QUEUE_MUSIC_24, &ICON_SETTINGS_24};
     return ICONS[tab];
 }
 
-static int mini_y(const App *app)
+static int content_bottom(const App *app)
 {
     Rect viewport = app_viewport(app);
     return viewport.y + viewport.h;
@@ -61,6 +60,11 @@ static void status_row(const App *app, Canvas *canvas)
     int right = chrome_battery(canvas) - 6;
     gfx_text_right(canvas, &FONT_SMALL, right, 15, app->high_gain ? "Hi" : "Lo",
                    app->high_gain ? COLOR_ACCENT : COLOR_TEXT_2);
+    if (app_has_player(app)) {
+        right -= gfx_text_width(&FONT_SMALL, app->high_gain ? "Hi" : "Lo") + 20;
+        gfx_icon(canvas, app->player.playing ? &ICON_GRAPHIC_EQ_18 : &ICON_PLAY_ARROW_16, right,
+                 13, app->player.playing ? COLOR_ACCENT : COLOR_TEXT_2);
+    }
 }
 
 void chrome_header(App *app, Canvas *canvas)
@@ -76,27 +80,6 @@ void chrome_header(App *app, Canvas *canvas)
     gfx_fill(canvas, (Rect){0, 0, SCREEN_W, HEADER_H}, COLOR_BG);
     gfx_text(canvas, &FONT_DISPLAY, MARGIN, 9, app_view_title(app, view), COLOR_TEXT, 0);
     status_row(app, canvas);
-}
-
-void chrome_mini_player(App *app, Canvas *canvas)
-{
-    int y = mini_y(app);
-    int track = app_current_track(app);
-    const Track info_value = library_track(track);
-    const Track *info = &info_value;
-    bool focused = app->nav_focused && app->nav_focus == 0;
-    gfx_fill(canvas, (Rect){0, y, SCREEN_W, MINI_H}, focused ? COLOR_SURFACE_HIGH : COLOR_SURFACE);
-    uint32_t duration_ms = (uint32_t)info->seconds * 1000;
-    int filled = (int)((uint64_t)app->player.position_ms * SCREEN_W / duration_ms);
-    gfx_fill(canvas, (Rect){0, y, SCREEN_W, 2}, COLOR_TRACK);
-    gfx_fill(canvas, (Rect){0, y, filled > SCREEN_W ? SCREEN_W : filled, 2}, COLOR_ACCENT);
-    ui_cover(canvas, (Rect){8, y + 7, MINI_ART, MINI_ART}, 4, info->album);
-    gfx_text(canvas, &FONT_TITLE, 58, y + 9, library_track_title(track), COLOR_TEXT, 106);
-    gfx_text(canvas, &FONT_SMALL, 58, y + 27, library_artist(library_album(info->album).artist),
-             COLOR_TEXT_2, 106);
-    const Icon *play = app->player.playing ? &ICON_PAUSE_28 : &ICON_PLAY_ARROW_28;
-    gfx_icon_centered(canvas, play, 186, y + MINI_H / 2 + 1, COLOR_TEXT);
-    gfx_icon_centered(canvas, &ICON_SKIP_NEXT_28, 220, y + MINI_H / 2 + 1, COLOR_TEXT);
 }
 
 void chrome_nav(App *app, Canvas *canvas)
@@ -135,7 +118,7 @@ static void toast(App *app, Canvas *canvas)
     int width = gfx_text_width(&FONT_BODY, app->toast) + 32;
     width = width > SCREEN_W - 24 ? SCREEN_W - 24 : width;
     bool on_player = app_view(app)->kind == VIEW_PLAYER;
-    int bottom = on_player ? 196 : mini_y(app) - 10;
+    int bottom = on_player ? 196 : content_bottom(app) - 10;
     Rect pill = {(SCREEN_W - width) / 2, bottom - 34, width, 34};
     gfx_round_rect(canvas, pill, 6, COLOR_SURFACE_HIGH);
     gfx_text_centered(canvas, &FONT_BODY, SCREEN_W / 2, pill.y + (34 - FONT_BODY.line_height) / 2,

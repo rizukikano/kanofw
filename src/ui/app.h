@@ -40,8 +40,8 @@ typedef enum AppKey {
 
 typedef enum ViewKind {
     VIEW_HOME,
-    VIEW_EXPLORE,
-    VIEW_LIBRARY,
+    VIEW_SONGS,
+    VIEW_PLAYLISTS,
     VIEW_ALBUM,
     VIEW_ARTIST,
     VIEW_TRACKS,
@@ -51,6 +51,15 @@ typedef enum ViewKind {
     VIEW_DIAGNOSTICS,
     VIEW_PLAYER
 } ViewKind;
+
+typedef enum HomeCategory {
+    HOME_ALBUMS,
+    HOME_ARTISTS,
+    HOME_GENRES,
+    HOME_RECENT,
+    HOME_FAVORITES,
+    HOME_CATEGORIES
+} HomeCategory;
 
 typedef enum TrackSource {
     SOURCE_ALL,
@@ -85,7 +94,7 @@ typedef struct App {
     int tab;
     bool nav_focused;
     int nav_focus;
-    int library_chip;
+    int home_category;
     bool scrubbing;
     bool adjusting;
     uint8_t brightness;

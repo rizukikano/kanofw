@@ -8,7 +8,6 @@
 #include "ui.h"
 
 enum {
-    QUICK_PICKS = 6,
     VOLUME_SHOW_MS = 1500,
     TOAST_SHOW_MS = 2000,
     RESTART_THRESHOLD_MS = 3000,
@@ -45,7 +44,7 @@ bool app_is_liked(const App *app, int track)
 
 bool app_root_view(const View *view)
 {
-    return view->kind <= VIEW_LIBRARY || view->kind == VIEW_SETTINGS;
+    return view->kind <= VIEW_PLAYLISTS || view->kind == VIEW_SETTINGS;
 }
 
 Rect app_viewport(const App *app)
@@ -54,7 +53,7 @@ Rect app_viewport(const App *app)
     if (view->kind == VIEW_PLAYER) {
         return (Rect){0, 0, SCREEN_W, SCREEN_H};
     }
-    int bottom = SCREEN_H - (app_root_view(view) ? NAV_H : 0) - (app_has_player(app) ? MINI_H : 0);
+    int bottom = SCREEN_H - (app_root_view(view) ? NAV_H : 0);
     return (Rect){0, HEADER_H, SCREEN_W, bottom - HEADER_H};
 }
 
@@ -70,7 +69,7 @@ static bool track_matches(const App *app, const View *view, int track)
     const Album album_value = library_album(library_track(track).album);
     const Album *album = &album_value;
     switch (view->kind) {
-    case VIEW_LIBRARY:
+    case VIEW_SONGS:
         return true;
     case VIEW_ALBUM:
         return library_track(track).album == view->arg;
@@ -94,10 +93,15 @@ void app_view_tracks(const App *app, const View *view, TrackList *list)
 {
     list->count = 0;
     int total = library_track_count();
-    if (view->kind == VIEW_HOME) {
-        for (int index = 0; index < QUICK_PICKS && index < total; index++) {
-            add_track(list, (index * 7 + 3) % total);
+    if (view->kind == VIEW_HOME && app->home_category == HOME_FAVORITES) {
+        for (int track = 0; track < total; track++) {
+            if (app_is_liked(app, track)) {
+                add_track(list, track);
+            }
         }
+        return;
+    }
+    if (view->kind == VIEW_HOME && app->home_category != HOME_RECENT) {
         return;
     }
     if (view->kind == VIEW_TRACKS && (view->arg & 0xF) == SOURCE_QUEUE) {
@@ -118,13 +122,11 @@ void app_view_tracks(const App *app, const View *view, TrackList *list)
         }
         return;
     }
-    if (view->kind == VIEW_TRACKS && (view->arg & 0xF) == SOURCE_HISTORY) {
+    if (view->kind == VIEW_HOME ||
+        (view->kind == VIEW_TRACKS && (view->arg & 0xF) == SOURCE_HISTORY)) {
         for (int index = 0; index < app->history_count; index++) {
             add_track(list, app->history[index]);
         }
-        return;
-    }
-    if (view->kind == VIEW_LIBRARY && app->library_chip != 2) {
         return;
     }
     for (int track = 0; track < total; track++) {
@@ -140,10 +142,10 @@ const char *app_view_title(const App *app, const View *view)
     switch (view->kind) {
     case VIEW_HOME:
         return "Home";
-    case VIEW_EXPLORE:
-        return "Explore";
-    case VIEW_LIBRARY:
-        return "Library";
+    case VIEW_SONGS:
+        return "All songs";
+    case VIEW_PLAYLISTS:
+        return "Playlist";
     case VIEW_ALBUM:
         return library_album(view->arg).title;
     case VIEW_ARTIST:
@@ -174,6 +176,13 @@ const char *app_view_title(const App *app, const View *view)
     default:
         return "Now playing";
     }
+}
+
+const char *app_category_name(int category)
+{
+    static const char *const NAMES[HOME_CATEGORIES] = {"Albums", "Artists", "Genres",
+                                                       "Recently played", "Favorites"};
+    return NAMES[category];
 }
 
 static void layout(App *app, Ui *ui, Canvas *canvas)
@@ -347,7 +356,7 @@ static void play_list(App *app, const TrackList *list, int start, bool shuffle, 
 static const char *source_name(App *app, const View *view)
 {
     if (view->kind == VIEW_HOME) {
-        return "Quick picks";
+        return app_category_name(app->home_category);
     }
     return app_view_title(app, view);
 }
@@ -409,33 +418,14 @@ static void do_action(App *app, Action action)
     case ACTION_SHUFFLE_ALL:
         shuffle_everything(app);
         break;
-    case ACTION_OPEN_LIKED:
-        push_view(app, VIEW_TRACKS, SOURCE_LIKED);
-        break;
-    case ACTION_OPEN_HISTORY:
-        push_view(app, VIEW_TRACKS, SOURCE_HISTORY);
-        break;
-    case ACTION_LIBRARY_ALBUMS:
-    case ACTION_LIBRARY_ARTISTS:
-    case ACTION_LIBRARY_SONGS:
-    case ACTION_LIBRARY_PLAYLISTS:
-        app->library_chip = action - ACTION_LIBRARY_ALBUMS;
-        follow_focus(app);
-        break;
-    case ACTION_PLAY_VIEW:
-        play_view(app, 0, false);
-        break;
     case ACTION_SHUFFLE_VIEW:
         play_view(app, -1, true);
         break;
     case ACTION_LIKE_ALBUM:
         toggle_album_like(app, app_view(app)->arg);
         break;
-    case ACTION_GO_ALBUMS:
-    case ACTION_GO_ARTISTS:
-        switch_tab(app, 2);
-        app->library_chip = action == ACTION_GO_ALBUMS ? 0 : 1;
-        app_view(app)->focus = (int16_t)app->library_chip;
+    case ACTION_NEXT_CATEGORY:
+        app->home_category = (app->home_category + 1) % HOME_CATEGORIES;
         follow_focus(app);
         break;
     }
@@ -773,12 +763,6 @@ static void activate(App *app, const Item *item)
 
 static void select_nav(App *app)
 {
-    if (app->nav_focus == 0) {
-        if (app_has_player(app)) {
-            push_view(app, VIEW_PLAYER, 0);
-        }
-        return;
-    }
     switch_tab(app, app->nav_focus - 1);
 }
 
@@ -808,6 +792,9 @@ static void on_back(App *app)
         app->adjusting = false;
     } else if (app->depth > 1) {
         pop_view(app);
+    } else if (!app->nav_focused && app_view(app)->kind == VIEW_HOME && app_view(app)->focus > 0) {
+        app_view(app)->focus = 0;
+        follow_focus(app);
     } else if (!app->nav_focused) {
         app->nav_focused = true;
         app->nav_focus = app->tab + 1;
@@ -945,7 +932,7 @@ static bool spinning_through_names(App *app, int steps)
                        (clicks >= SPIN_CLICKS &&
                         (uint32_t)clicks * 1000u >= SPIN_CLICKS_PER_SECOND * elapsed);
     Item item;
-    return app->letter_mode && app_view(app)->kind == VIEW_LIBRARY && focused_item(app, &item) &&
+    return app->letter_mode && app_view(app)->kind == VIEW_HOME && focused_item(app, &item) &&
            (item.kind == ITEM_ALBUM || item.kind == ITEM_ARTIST) && item.shelf < 0;
 }
 
@@ -966,7 +953,7 @@ static void on_wheel(App *app, int steps)
         return;
     }
     if (app->nav_focused) {
-        app->nav_focus = clamp(app->nav_focus + steps, app_has_player(app) ? 0 : 1, 4);
+        app->nav_focus = clamp(app->nav_focus + steps, 1, 4);
         return;
     }
     if (spinning_through_names(app, steps)) {
@@ -1400,9 +1387,6 @@ void app_draw(App *app, Canvas *canvas)
     gfx_set_clip(canvas, app_viewport(app));
     layout(app, &shared_ui, canvas);
     gfx_reset_clip(canvas);
-    if (app_has_player(app)) {
-        chrome_mini_player(app, canvas);
-    }
     if (app_root_view(view)) {
         chrome_nav(app, canvas);
     }

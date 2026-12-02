@@ -25,8 +25,6 @@ enum {
     HEADER_H = 44,
     NAV_H = 46,
     NAV_Y = SCREEN_H - NAV_H,
-    MINI_H = 52,
-    MINI_Y = NAV_Y - MINI_H,
     UI_MAX_ITEMS = 1100,
     UI_MAX_LIST = 512,
     MARGIN = 12,
@@ -50,17 +48,9 @@ typedef enum ItemKind {
 
 typedef enum Action {
     ACTION_SHUFFLE_ALL,
-    ACTION_OPEN_LIKED,
-    ACTION_OPEN_HISTORY,
-    ACTION_LIBRARY_ALBUMS,
-    ACTION_LIBRARY_ARTISTS,
-    ACTION_LIBRARY_SONGS,
-    ACTION_LIBRARY_PLAYLISTS,
-    ACTION_PLAY_VIEW,
     ACTION_SHUFFLE_VIEW,
-    ACTION_GO_ALBUMS,
-    ACTION_GO_ARTISTS,
-    ACTION_LIKE_ALBUM
+    ACTION_LIKE_ALBUM,
+    ACTION_NEXT_CATEGORY
 } Action;
 
 typedef enum Setting {
@@ -145,26 +135,21 @@ bool app_root_view(const View *view);
 Rect app_viewport(const App *app);
 void app_view_tracks(const App *app, const View *view, TrackList *list);
 const char *app_view_title(const App *app, const View *view);
+const char *app_category_name(int category);
 
 bool ui_item(Ui *ui, Rect rect, int shelf, ItemKind kind, int value, Rect *screen, bool *focused);
 bool ui_deco(Ui *ui, Rect rect, int shelf, Rect *screen);
 
 void ui_cover(Canvas *canvas, Rect rect, int radius, int album);
-void ui_avatar(Canvas *canvas, int center_x, int center_y, int radius, int artist);
 void ui_section(Ui *ui, int y, const char *title);
-int ui_chip(Ui *ui, int x, int y, const char *label, bool selected, int action);
-void ui_album_card(Ui *ui, int x, int y, int size, int album, int shelf);
-void ui_artist_card(Ui *ui, int x, int y, int artist, int shelf);
+void ui_text_row(Ui *ui, int y, ItemKind kind, int value, const char *title, const char *detail);
 void ui_track_row(Ui *ui, int y, int list_index, int track, bool numbered);
-void ui_pill(Ui *ui, Rect rect, const char *label, const Icon *icon, bool primary, int action);
-void ui_tile(Ui *ui, Rect rect, const char *label, uint16_t stripe, ItemKind kind, int value);
 void ui_empty(Ui *ui, int y, const char *title, const char *hint);
 
 void screen_build(Ui *ui);
 void player_build(Ui *ui);
 
 void chrome_header(App *app, Canvas *canvas);
-void chrome_mini_player(App *app, Canvas *canvas);
 void chrome_nav(App *app, Canvas *canvas);
 void chrome_overlays(App *app, Canvas *canvas);
 int chrome_battery(Canvas *canvas);
