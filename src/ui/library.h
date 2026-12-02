@@ -40,6 +40,7 @@ const char *library_track_title(int index);
 uint32_t library_track_id(int index);
 int library_artist_count(void);
 const char *library_artist(int index);
+int library_artist_album_count(int artist);
 int library_genre_count(void);
 const char *library_genre(int index);
 uint16_t library_genre_color(int index);

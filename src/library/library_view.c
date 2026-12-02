@@ -1,6 +1,7 @@
 #include "library_view.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "covers.h"
 
@@ -37,6 +38,7 @@ static LibraryIndex data;
 static Fat *card;
 static char name_pool[NAME_POOL_BYTES] NAME_POOL_SECTION;
 static CachedTitle title_cache[TITLE_CACHE];
+static uint16_t artist_albums[INDEX_MAX_ARTISTS];
 static uint32_t title_clock;
 static LibraryDevice title_device;
 static bool titles_on_card;
@@ -100,8 +102,8 @@ void library_view_force_rescan(void)
     force_scan = true;
 }
 
-LibraryLoad library_view_load(Fat *fat, const LibraryDevice *saved, IndexProgress progress,
-                              void *context)
+static LibraryLoad load(Fat *fat, const LibraryDevice *saved, IndexProgress progress,
+                        void *context)
 {
     card = fat;
     bool reuse_saved = !force_scan;
@@ -134,6 +136,22 @@ LibraryLoad library_view_load(Fat *fat, const LibraryDevice *saved, IndexProgres
     }
     scan(fat, name_pool, NAME_POOL_BYTES, progress, context);
     return (LibraryLoad){true, data.truncated, data.track_count, state};
+}
+
+LibraryLoad library_view_load(Fat *fat, const LibraryDevice *saved, IndexProgress progress,
+                              void *context)
+{
+    LibraryLoad result = load(fat, saved, progress, context);
+    memset(artist_albums, 0, sizeof artist_albums);
+    for (int album = 0; album < data.album_count; album++) {
+        artist_albums[data.albums[album].artist]++;
+    }
+    return result;
+}
+
+int library_artist_album_count(int artist)
+{
+    return artist_albums[artist];
 }
 
 void library_view_set_scratch(void *memory, uint32_t bytes)

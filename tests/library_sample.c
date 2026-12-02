@@ -136,6 +136,15 @@ uint32_t library_track_id(int index)
     return (uint32_t)index + 1;
 }
 
+int library_artist_album_count(int artist)
+{
+    int count = 0;
+    for (int album = 0; album < library_album_count(); album++) {
+        count += library_album(album).artist == artist;
+    }
+    return count;
+}
+
 int library_artist_count(void)
 {
     return COUNT(ARTISTS);

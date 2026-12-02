@@ -46,15 +46,6 @@ static int track_rows(Ui *ui, int y, const TrackList *list, bool numbered)
     return y + list->count * height;
 }
 
-static int albums_by(int artist)
-{
-    int count = 0;
-    for (int album = 0; album < library_album_count(); album++) {
-        count += library_album(album).artist == artist;
-    }
-    return count;
-}
-
 static int album_row(Ui *ui, int y, int album)
 {
     const Album info = library_album(album);
@@ -68,7 +59,7 @@ static int album_row(Ui *ui, int y, int album)
 static int artist_row(Ui *ui, int y, int artist)
 {
     char detail[24];
-    int albums = albums_by(artist);
+    int albums = library_artist_album_count(artist);
     text_format(detail, sizeof detail, albums == 1 ? "%d album" : "%d albums", albums);
     ui_text_row(ui, y, ITEM_ARTIST, artist, library_artist(artist), detail);
     return y + TEXT_ROW;
@@ -250,7 +241,7 @@ static void build_artist(Ui *ui)
     TrackList list;
     app_view_tracks(ui->app, ui->view, &list);
     char line[48];
-    text_format(line, sizeof line, "%d albums \xE2\x80\xA2 %d songs", albums_by(artist), list.count);
+    text_format(line, sizeof line, "%d albums \xE2\x80\xA2 %d songs", library_artist_album_count(artist), list.count);
     int y = heading(ui, library_artist(artist), line);
     y = action_row(ui, y, ACTION_SHUFFLE_VIEW, "Shuffle");
     for (int album = 0; album < library_album_count(); album++) {
