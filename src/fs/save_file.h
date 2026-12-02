@@ -10,12 +10,13 @@ enum {
     SAVE_FILE_SECTORS = SAVE_SLOT_SECTORS * SAVE_SLOTS,
     SAVE_FILE_BYTES = SAVE_FILE_SECTORS * SAVE_SECTOR_BYTES,
     SAVE_LEGACY_LIKES = 960,
-    SAVE_MAX_LIKES = 930,
+    SAVE_HISTORY = 32,
+    SAVE_MAX_LIKES = 930 - SAVE_HISTORY,
     SAVE_PRESETS = 3,
     SAVE_PRESET_BYTES = 16,
     SAVE_LOW_BANDS = 5,
-    SAVE_PRESET_SPARE = (SAVE_LEGACY_LIKES - SAVE_MAX_LIKES) * 4 -
-                        2 * SAVE_PRESETS * SAVE_PRESET_BYTES - SAVE_LOW_BANDS * 3 - 2,
+    SAVE_PRESET_SPARE = (SAVE_LEGACY_LIKES - SAVE_MAX_LIKES - SAVE_HISTORY) * 4 -
+                        2 * SAVE_PRESETS * SAVE_PRESET_BYTES - SAVE_LOW_BANDS * 3 - 4,
     SAVE_MAX_DEVICES = 6,
     SAVE_ADDRESS_BYTES = 6,
     SAVE_NAME_BYTES = 24
@@ -41,11 +42,14 @@ typedef struct SavedImage {
     uint8_t eq_preset;
     uint8_t spare;
     uint32_t likes[SAVE_MAX_LIKES];
+    uint32_t history[SAVE_HISTORY];
     uint8_t presets[SAVE_PRESETS][SAVE_PRESET_BYTES];
     uint8_t presets_high[SAVE_PRESETS][SAVE_PRESET_BYTES];
     uint8_t eq_bands_high[SAVE_LOW_BANDS][3];
     uint8_t eq_high_marker;
     int8_t eq_preamp;
+    uint8_t history_marker;
+    uint8_t history_count;
     uint8_t preset_spare[SAVE_PRESET_SPARE];
     uint8_t bluetooth_on;
     uint8_t device_count;

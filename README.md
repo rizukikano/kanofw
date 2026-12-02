@@ -286,8 +286,8 @@ screen with an empty queue; likes, presets and settings are kept.
 ## Saved settings
 
 Copy `out/sdcard/kanofw.sav` (8 KB, made by `build.py`) to the root of the SD card once. The firmware
-keeps the volume, shuffle, repeat, liked songs (up to 1016) and the song and position to resume in
-it, plus the screen brightness and the power settings. Without the file nothing is saved. The firmware never creates files or changes the file
+keeps the volume, shuffle, repeat, liked songs and albums (up to 898), the last 32 songs played
+(the Recent list on Home) and the song and position to resume in it, plus the screen brightness and the power settings. Without the file nothing is saved. The firmware never creates files or changes the file
 system: it only overwrites the 16 sectors that already belong to this file, alternating between
 two copies and reading each write back. Songs are remembered by where their file starts on the
 card, so re-copying a song forgets its like.

@@ -537,7 +537,8 @@ enum {
     EQ_FIELD_GAIN = 2,
     EQ_FIELD_Q = 3,
     EQ_SAVED_MARKER = 0xE5,
-    POWER_SAVED_MARKER = 0x5A
+    POWER_SAVED_MARKER = 0x5A,
+    HISTORY_SAVED_MARKER = 0x48
 };
 
 static void eq_changed(App *app)
@@ -1248,6 +1249,11 @@ void app_export(const App *app, SavedImage *image)
         image->resume_id = library_track_id(app_current_track(app));
         image->resume_ms = app->player.position_ms;
     }
+    image->history_marker = HISTORY_SAVED_MARKER;
+    image->history_count = (uint8_t)app->history_count;
+    for (int index = 0; index < app->history_count; index++) {
+        image->history[index] = library_track_id(app->history[index]);
+    }
     int tracks = library_track_count();
     for (int track = 0; track < tracks && image->like_count < SAVE_MAX_LIKES; track++) {
         if (app_is_liked(app, track)) {
@@ -1271,6 +1277,23 @@ static bool saved_like(const SavedImage *image, uint32_t id)
         }
     }
     return false;
+}
+
+static void restore_history(App *app, const SavedImage *image)
+{
+    app->history_count = 0;
+    if (image->history_marker != HISTORY_SAVED_MARKER || image->history_count > SAVE_HISTORY) {
+        return;
+    }
+    int tracks = library_track_count();
+    for (int index = 0; index < image->history_count; index++) {
+        for (int track = 0; track < tracks; track++) {
+            if (library_track_id(track) == image->history[index]) {
+                app->history[app->history_count++] = (uint16_t)track;
+                break;
+            }
+        }
+    }
 }
 
 static void restore_resume_point(App *app, const SavedImage *image, int track)
@@ -1352,6 +1375,7 @@ void app_import(App *app, const SavedImage *image)
             resume_track = track;
         }
     }
+    restore_history(app, image);
     if (resume_track >= 0) {
         restore_resume_point(app, image, resume_track);
     }

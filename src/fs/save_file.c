@@ -1,5 +1,6 @@
 #include "save_file.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #define SAVE_MAGIC 0x5653464Eu
@@ -73,9 +74,12 @@ bool save_file_load(SaveFile *file, SavedImage *image)
     if (file->newest != SAVE_SLOTS - 1 && !read_slot(file, file->newest, image)) {
         return false;
     }
+    if (image->like_count > SAVE_MAX_LIKES + SAVE_HISTORY) {
+        memset(image->history, 0,
+               offsetof(SavedImage, bluetooth_on) - offsetof(SavedImage, history));
+    }
     if (image->like_count > SAVE_MAX_LIKES) {
         image->like_count = SAVE_MAX_LIKES;
-        memset(image->presets, 0, sizeof image->presets);
     }
     return true;
 }

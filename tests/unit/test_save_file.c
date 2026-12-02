@@ -162,16 +162,8 @@ static void presets_survive_next_to_a_full_likes_list(void)
     CHECK_EQ(image.presets[2][SAVE_PRESET_BYTES - 1], 0x32);
 }
 
-static void a_file_from_before_presets_with_a_full_likes_list_still_loads(void)
+static void plant_older_file(void)
 {
-    SaveFile file = fresh();
-    save_file_load(&file, &image);
-    fill(6, SAVE_MAX_LIKES);
-    image.bluetooth_on = 1;
-    image.device_count = 2;
-    image.devices[1].address[2] = 77;
-    memset(image.presets, 0xFF, sizeof image.presets);
-    image.like_count = SAVE_LEGACY_LIKES;
     image.magic = 0x5653464Eu;
     image.version = 1;
     image.sequence = 5;
@@ -187,6 +179,19 @@ static void a_file_from_before_presets_with_a_full_likes_list_still_loads(void)
     for (int index = 0; index < SAVE_SLOT_SECTORS; index++) {
         memcpy(disk[sectors[index]], bytes + index * SAVE_SECTOR_BYTES, SAVE_SECTOR_BYTES);
     }
+}
+
+static void a_file_from_before_presets_with_a_full_likes_list_still_loads(void)
+{
+    SaveFile file = fresh();
+    save_file_load(&file, &image);
+    fill(6, SAVE_MAX_LIKES);
+    image.bluetooth_on = 1;
+    image.device_count = 2;
+    image.devices[1].address[2] = 77;
+    memset(image.presets, 0xFF, sizeof image.presets);
+    image.like_count = SAVE_LEGACY_LIKES;
+    plant_older_file();
     SaveFile again = reopened();
     memset(&image, 0, sizeof image);
     CHECK(save_file_load(&again, &image));
@@ -198,6 +203,26 @@ static void a_file_from_before_presets_with_a_full_likes_list_still_loads(void)
     for (int slot = 0; slot < SAVE_PRESETS; slot++) {
         CHECK_EQ(image.presets[slot][0], 0);
     }
+    CHECK_EQ(image.history_marker, 0);
+}
+
+static void a_file_from_before_history_with_more_likes_keeps_its_presets(void)
+{
+    SaveFile file = fresh();
+    save_file_load(&file, &image);
+    fill(6, SAVE_MAX_LIKES);
+    for (int index = 0; index < SAVE_HISTORY; index++) {
+        image.history[index] = 0x48484848u;
+    }
+    memset(image.presets, 0x31, sizeof image.presets);
+    image.like_count = SAVE_MAX_LIKES + SAVE_HISTORY;
+    plant_older_file();
+    SaveFile again = reopened();
+    memset(&image, 0, sizeof image);
+    CHECK(save_file_load(&again, &image));
+    CHECK_EQ(image.like_count, SAVE_MAX_LIKES);
+    CHECK_EQ(image.presets[1][3], 0x31);
+    CHECK_EQ(image.history_marker, 0);
 }
 
 static void the_newest_of_several_saves_wins(void)
@@ -221,7 +246,7 @@ static void a_save_cut_short_keeps_the_previous_state(void)
     save_file_load(&file, &image);
     fill(8, 3);
     CHECK(save_file_store(&file, &image));
-    fill(9, 900);
+    fill(9, SAVE_MAX_LIKES);
     fail_write_at = writes + 4;
     CHECK(!save_file_store(&file, &image));
     SaveFile again = reopened();
@@ -285,6 +310,7 @@ int main(void)
     saved_devices_survive_a_restart_next_to_a_full_likes_list();
     presets_survive_next_to_a_full_likes_list();
     a_file_from_before_presets_with_a_full_likes_list_still_loads();
+    a_file_from_before_history_with_more_likes_keeps_its_presets();
     the_newest_of_several_saves_wins();
     a_save_cut_short_keeps_the_previous_state();
     a_write_the_card_garbled_is_reported_and_ignored_on_load();
