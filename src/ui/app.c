@@ -761,6 +761,9 @@ static void activate(App *app, const Item *item)
     }
 }
 
+static bool open_picker(App *app);
+static void finish_pick(App *app, bool jump);
+
 static void select_nav(App *app)
 {
     switch_tab(app, app->nav_focus - 1);
@@ -768,6 +771,10 @@ static void select_nav(App *app)
 
 static void on_select(App *app)
 {
+    if (app->picking) {
+        finish_pick(app, true);
+        return;
+    }
     if (app->scrubbing) {
         app->scrubbing = false;
         return;
@@ -784,7 +791,9 @@ static void on_select(App *app)
 
 static void on_back(App *app)
 {
-    if (app->scrubbing) {
+    if (app->picking) {
+        finish_pick(app, false);
+    } else if (app->scrubbing) {
         app->scrubbing = false;
     } else if (app->eq_field != 0) {
         app->eq_field = 0;
@@ -807,6 +816,13 @@ static void on_hold(App *app)
 {
     static const char *const ADDED[] = {"Queue is full", "Plays next", "Added to the end"};
     Item item;
+    if (app->picking) {
+        finish_pick(app, false);
+        return;
+    }
+    if (open_picker(app)) {
+        return;
+    }
     if (showing_queue(app)) {
         Queue *queue = &app->player.queue;
         if (!app->nav_focused && focused_item(app, &item) && item.kind == ITEM_TRACK &&
@@ -847,7 +863,8 @@ enum {
     SPIN_GAP_MS = 300,
     SPIN_CLICKS = 10,
     SPIN_CLICKS_PER_SECOND = 12,
-    LETTER_SHOW_MS = 700,
+    PAGE_ROWS = 6,
+    PICK_KEYS = 64,
     KEY_SYMBOL = '#',
     KEY_OTHER_SCRIPT = 0x100
 };
@@ -873,33 +890,13 @@ static int letter_key(const char *name)
     return first < 0x80 ? KEY_SYMBOL : KEY_OTHER_SCRIPT | first;
 }
 
-static bool in_letter_list(const Item *item, const Item *like)
+static bool names_item(const Item *item)
 {
-    return item->kind == like->kind && item->shelf < 0;
+    return item->kind == ITEM_ALBUM || item->kind == ITEM_ARTIST;
 }
 
-static void jump_letter(App *app, int direction)
+static void show_letter(App *app, int key, const char *name)
 {
-    Ui *ui = &shared_ui;
-    View *view = app_view(app);
-    int focus = view->focus;
-    const Item *start = &ui->items[focus];
-    int key = letter_key(sorted_name(start));
-    int target = focus;
-    for (int index = focus + direction;
-         index >= 0 && index < ui->count && in_letter_list(&ui->items[index], start);
-         index += direction) {
-        target = index;
-        if (letter_key(sorted_name(&ui->items[index])) != key) {
-            break;
-        }
-    }
-    key = letter_key(sorted_name(&ui->items[target]));
-    while (direction < 0 && target > 0 && in_letter_list(&ui->items[target - 1], start) &&
-           letter_key(sorted_name(&ui->items[target - 1])) == key) {
-        target--;
-    }
-    const char *name = sorted_name(&ui->items[target]);
     int length = 0;
     if (key < KEY_OTHER_SCRIPT) {
         app->letter[length++] = (char)key;
@@ -910,30 +907,99 @@ static void jump_letter(App *app, int direction)
         } while (length < 4 && ((unsigned char)name[length] & 0xC0) == 0x80);
     }
     app->letter[length] = '\0';
-    app->letter_until = app->now + LETTER_SHOW_MS;
-    view->focus = (int16_t)target;
-    follow_focus(app);
 }
 
-static bool spinning_through_names(App *app, int steps)
+static int first_with_key(const Ui *ui, int key)
+{
+    for (int index = 0; index < ui->count; index++) {
+        if (names_item(&ui->items[index]) && letter_key(sorted_name(&ui->items[index])) == key) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+static void move_pick(App *app, int steps)
+{
+    Ui *ui = &shared_ui;
+    layout(app, ui, NULL);
+    int keys[PICK_KEYS];
+    int count = 0;
+    int current = 0;
+    for (int index = 0; index < ui->count && count < PICK_KEYS; index++) {
+        if (!names_item(&ui->items[index])) {
+            continue;
+        }
+        int key = letter_key(sorted_name(&ui->items[index]));
+        bool seen = false;
+        for (int known = 0; known < count; known++) {
+            seen = seen || keys[known] == key;
+        }
+        if (!seen) {
+            current = key == app->pick_key ? count : current;
+            keys[count++] = key;
+        }
+    }
+    if (count == 0) {
+        app->picking = false;
+        return;
+    }
+    int key = keys[clamp(current + steps, 0, count - 1)];
+    app->pick_key = (int16_t)key;
+    show_letter(app, key, sorted_name(&ui->items[first_with_key(ui, key)]));
+}
+
+static bool open_picker(App *app)
+{
+    View *view = app_view(app);
+    bool names = app->home_category == HOME_ALBUMS || app->home_category == HOME_ARTISTS;
+    if (app->nav_focused || view->kind != VIEW_HOME || view->focus != 0 || !names) {
+        return false;
+    }
+    Item item;
+    view->focus = 1;
+    bool found = focused_item(app, &item) && names_item(&item);
+    view->focus = 0;
+    if (found) {
+        app->picking = true;
+        app->pick_key = (int16_t)letter_key(sorted_name(&item));
+        move_pick(app, 0);
+    }
+    return found;
+}
+
+static void finish_pick(App *app, bool jump)
+{
+    app->picking = false;
+    if (!jump) {
+        return;
+    }
+    Ui *ui = &shared_ui;
+    layout(app, ui, NULL);
+    int target = first_with_key(ui, app->pick_key);
+    if (target >= 0) {
+        app_view(app)->focus = (int16_t)target;
+        follow_focus(app);
+    }
+}
+
+static bool spinning_fast(App *app, int steps)
 {
     bool continues = app->now - app->spin_at < SPIN_GAP_MS &&
                      (steps > 0) == (app->spin_clicks > 0);
     if (!continues) {
         app->spin_clicks = 0;
         app->spin_started = app->now;
-        app->letter_mode = false;
+        app->fast_spin = false;
     }
     app->spin_at = app->now;
     app->spin_clicks = (int16_t)clamp(app->spin_clicks + steps, -1000, 1000);
     int clicks = app->spin_clicks < 0 ? -app->spin_clicks : app->spin_clicks;
     uint32_t elapsed = app->now - app->spin_started;
-    app->letter_mode = app->letter_mode ||
-                       (clicks >= SPIN_CLICKS &&
-                        (uint32_t)clicks * 1000u >= SPIN_CLICKS_PER_SECOND * elapsed);
-    Item item;
-    return app->letter_mode && app_view(app)->kind == VIEW_HOME && focused_item(app, &item) &&
-           (item.kind == ITEM_ALBUM || item.kind == ITEM_ARTIST) && item.shelf < 0;
+    app->fast_spin = app->fast_spin ||
+                     (clicks >= SPIN_CLICKS &&
+                      (uint32_t)clicks * 1000u >= SPIN_CLICKS_PER_SECOND * elapsed);
+    return app->fast_spin;
 }
 
 static void on_wheel(App *app, int steps)
@@ -956,12 +1022,12 @@ static void on_wheel(App *app, int steps)
         app->nav_focus = clamp(app->nav_focus + steps, 1, 4);
         return;
     }
-    if (spinning_through_names(app, steps)) {
-        jump_letter(app, steps > 0 ? 1 : -1);
+    if (app->picking) {
+        move_pick(app, steps);
         return;
     }
     View *view = app_view(app);
-    view->focus = (int16_t)(view->focus + steps);
+    view->focus = (int16_t)(view->focus + (spinning_fast(app, steps) ? steps * PAGE_ROWS : steps));
     follow_focus(app);
 }
 
@@ -1356,7 +1422,6 @@ void app_tick(App *app, uint32_t now_ms)
     }
     expire(app, &app->volume_until);
     expire(app, &app->toast_until);
-    expire(app, &app->letter_until);
 }
 
 bool app_wants_frame(const App *app)

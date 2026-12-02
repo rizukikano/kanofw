@@ -137,11 +137,13 @@ void chrome_overlays(App *app, Canvas *canvas)
     if (app->volume_until != 0) {
         volume_overlay(app, canvas);
     }
-    if (app->letter_until != 0) {
-        Rect box = {(SCREEN_W - LETTER_BOX) / 2, 110, LETTER_BOX, LETTER_BOX};
+    if (app->picking) {
+        Rect box = {(SCREEN_W - LETTER_BOX) / 2, 100, LETTER_BOX, LETTER_BOX + 26};
         gfx_round_rect(canvas, box, 14, COLOR_SURFACE_HIGH);
         gfx_text_centered(canvas, &FONT_DISPLAY, SCREEN_W / 2,
                           box.y + (LETTER_BOX - FONT_DISPLAY.line_height) / 2, app->letter,
                           COLOR_TEXT, LETTER_BOX);
+        gfx_text_centered(canvas, &FONT_SMALL, SCREEN_W / 2, box.y + LETTER_BOX - 4, "OK: jump",
+                          COLOR_TEXT_2, LETTER_BOX);
     }
 }
