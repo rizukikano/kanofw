@@ -42,8 +42,8 @@ static void format_info(const App *app, int track, char *text, size_t capacity)
 static void draw_header(const App *app, Canvas *canvas, int track)
 {
     int right = chrome_battery(canvas) - 6;
-    char text[24];
-    format_info(app, track, text, sizeof text);
+    char text[12];
+    text_format(text, sizeof text, "vol. %u", (unsigned)app->player.volume);
     gfx_text_right(canvas, &FONT_SMALL, right, HEADER_Y + 1, text, COLOR_TEXT_2);
     int width = right - gfx_text_width(&FONT_SMALL, text) - 8 - MARGIN;
     gfx_text(canvas, &FONT_LABEL, MARGIN, HEADER_Y - 1,
@@ -60,8 +60,8 @@ static void draw_status(const App *app, Canvas *canvas, int track)
     bool liked = app_is_liked(app, track);
     gfx_icon(canvas, liked ? &ICON_FAVORITE_24 : &ICON_FAVORITE_BORDER_24, TEXT_X + 62,
              STATUS_Y - 12, liked ? COLOR_ACCENT : COLOR_TEXT_3);
-    char text[12];
-    text_format(text, sizeof text, "vol. %u", (unsigned)app->player.volume);
+    char text[24];
+    format_info(app, track, text, sizeof text);
     gfx_text_right(canvas, &FONT_BODY, TEXT_X + TEXT_W, STATUS_Y - FONT_BODY.line_height / 2, text,
                    COLOR_TEXT_2);
 }
