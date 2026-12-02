@@ -99,6 +99,16 @@ void chrome_nav(App *app, Canvas *canvas)
     }
 }
 
+void chrome_volume(const App *app, Canvas *canvas)
+{
+    char text[4];
+    text_format(text, sizeof text, "%u", (unsigned)app->player.volume);
+    int right = chrome_battery(canvas) - 6;
+    gfx_text_right(canvas, &FONT_SMALL, right, 15, text, COLOR_TEXT_2);
+    gfx_icon(canvas, &ICON_VOLUME_UP_16, right - gfx_text_width(&FONT_SMALL, text) - 19, 14,
+             COLOR_TEXT_2);
+}
+
 static void volume_overlay(App *app, Canvas *canvas)
 {
     Rect pill = {(SCREEN_W - 188) / 2, 8, 188, 34};

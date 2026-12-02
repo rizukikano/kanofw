@@ -63,11 +63,6 @@ void lock_draw(App *app, Canvas *canvas)
         draw_idle(canvas);
     }
     gfx_icon(canvas, &ICON_LOCK_16, MARGIN, 14, COLOR_TEXT_2);
-    char volume[4];
-    text_format(volume, sizeof volume, "%u", (unsigned)app->player.volume);
-    int right = chrome_battery(canvas) - 6;
-    gfx_text_right(canvas, &FONT_SMALL, right, 15, volume, COLOR_TEXT_2);
-    gfx_icon(canvas, &ICON_VOLUME_UP_16, right - gfx_text_width(&FONT_SMALL, volume) - 19, 14,
-             COLOR_TEXT_2);
+    chrome_volume(app, canvas);
     draw_hint(app, canvas);
 }
