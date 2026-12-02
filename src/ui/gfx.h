@@ -30,6 +30,7 @@ void gfx_reset_clip(Canvas *canvas);
 bool gfx_visible(const Canvas *canvas, Rect rect);
 
 void gfx_fill(Canvas *canvas, Rect rect, uint16_t color);
+void gfx_dim(Canvas *canvas, Rect rect);
 void gfx_round_rect(Canvas *canvas, Rect rect, int radius, uint16_t color);
 void gfx_round_frame(Canvas *canvas, Rect rect, int radius, int thickness, uint16_t color);
 void gfx_circle(Canvas *canvas, int center_x, int center_y, int radius, uint16_t color);
