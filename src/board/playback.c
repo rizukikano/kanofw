@@ -109,6 +109,7 @@ static uint32_t replay_factor;
 static int replay_mode;
 static bool high_gain;
 static bool on_core1;
+static uint32_t started_ms;
 static bool core1_waiting;
 static uint32_t core1_posted_us;
 static uint8_t replay_flags;
@@ -607,7 +608,8 @@ bool audio_play_track(int track, uint32_t start_ms)
         prefill();
     }
     playing = true;
-    last_service_ms = millis();
+    started_ms = millis();
+    last_service_ms = started_ms;
     worst_gap_ms = 0;
     decode_us = 0;
     card_us = 0;
@@ -668,6 +670,12 @@ uint32_t audio_position_ms(void)
     }
     int64_t frames = base_frames + (int64_t)pcm_ring_consumed(&ring);
     return frames > 0 ? (uint32_t)(frames * 1000 / output_rate) : 0;
+}
+
+bool playback_settling(void)
+{
+    enum { SETTLE_MS = 2000 };
+    return playing && millis() - started_ms < SETTLE_MS;
 }
 
 bool audio_track_ended(void)

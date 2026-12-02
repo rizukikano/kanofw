@@ -15,3 +15,4 @@ int32_t *playback_stream_left(void);
 int32_t *playback_stream_right(void);
 uint32_t playback_stream_queued(void);
 void playback_stream_write(int frames, int correction, uint32_t lead_frames);
+bool playback_settling(void);

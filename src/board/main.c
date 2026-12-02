@@ -227,7 +227,8 @@ static bool input_is_quiet(void *context)
 
 static void load_covers_when_idle(void)
 {
-    if (screen_off || !covers_wanted() || millis() - last_input_ms < COVER_IDLE_MS) {
+    if (screen_off || !covers_wanted() || playback_settling() ||
+        millis() - last_input_ms < COVER_IDLE_MS) {
         return;
     }
     if (covers_service(input_is_quiet, 0)) {
