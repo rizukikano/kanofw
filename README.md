@@ -70,7 +70,7 @@ list from there. OK hold opens or closes Now Playing.
 | `src/library/` | Library indexer: scans the card, reads tags, groups albums, artists, genres | Device and PC |
 | `src/media/` | Tag reader (title, artist, album, duration, cover location) for FLAC, MP3, WAV; baseline JPEG decoder; FLAC decoder (not yet used by the player) | Device and PC |
 | `src/ui/` | Graphics, fonts, app state, screens, play queue, button gestures | Device and PC |
-| `assets/fonts/` | Inter (OFL-1.1), Material Icons (Apache-2.0) and Roboto (Apache-2.0, used only for `extra.fnt`); licenses included | Source for `tools/make_fonts.py` |
+| `assets/fonts/` | DM Sans (OFL-1.1), Material Icons (Apache-2.0) and Roboto (Apache-2.0, used only for `extra.fnt`); licenses included | Source for `tools/make_fonts.py` |
 
 ## Build
 
