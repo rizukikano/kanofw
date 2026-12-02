@@ -216,7 +216,7 @@ void gfx_image_round(Canvas *canvas, Rect rect, int radius, const uint16_t *pixe
 {
     radius = clamp_radius(rect, radius);
     Span span = clip_span(canvas, rect);
-    bool smooth = rect.w > side;
+    bool smooth = rect.w != side;
     for (int y = span.y0; y < span.y1; y++) {
         uint16_t *row = pixel_at(canvas, 0, y);
         bool straight = y >= rect.y + radius && y < rect.y + rect.h - radius;

@@ -139,10 +139,12 @@ class JpegTest(unittest.TestCase):
         status, side, _ = self.decode(encode(artwork(40, 60)), 112)
         self.assertEqual((status, side), (OK, 40))
 
-    def test_largest_target_of_160(self):
-        self.assert_matches_pillow(encode(artwork(700, 700), subsampling=0), 160)
-        status, side, _ = self.decode(encode(artwork(1500, 1200)), 160)
-        self.assertEqual((status, side), (OK, 160))
+    def test_largest_target_of_240(self):
+        self.assert_matches_pillow(encode(artwork(700, 700), subsampling=0), 240)
+        status, side, _ = self.decode(encode(artwork(1500, 1200)), 240)
+        self.assertEqual((status, side), (OK, 240))
+        status, side, _ = self.decode(encode(artwork(1500, 1200)), 241)
+        self.assertNotEqual(status, OK)
 
     def test_small_thumbnail_target(self):
         self.assert_matches_pillow(encode(artwork(600, 600), subsampling=0), 52)

@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 enum {
-    QUEUE_MAX = 5000
+    QUEUE_MAX = 1024
 };
 
 typedef enum RepeatMode {

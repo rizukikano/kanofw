@@ -38,7 +38,7 @@ def compile_tool():
                     *[str(ROOT / "src" / source) for source in SOURCES]], check=True)
 
 
-def jpeg(color, size=200, **options):
+def jpeg(color, size=400, **options):
     buffer = io.BytesIO()
     Image.new("RGB", (size, size), color).save(buffer, "JPEG", quality=92, **options)
     return buffer.getvalue()
@@ -94,7 +94,7 @@ class CoversTest(unittest.TestCase):
         self.assertEqual(lines[1], "loaded 16 tracks, 16 albums")
         return lines[2:]
 
-    def assert_color(self, line, album, side=160):
+    def assert_color(self, line, album, side=240):
         prefix, _, values = line.partition(": side ")
         self.assertEqual(prefix, f"want {album}")
         got_side, _, red, green, blue = values.split()
@@ -126,7 +126,7 @@ class CoversTest(unittest.TestCase):
         prefix, _, values = lines[2].partition(": side ")
         self.assertEqual(prefix, f"want {album}")
         side, _, *rgb = values.split()
-        self.assertEqual(int(side), 160)
+        self.assertEqual(int(side), 240)
         for got, wanted in zip((int(value) for value in rgb), color):
             self.assertLess(abs(got - wanted), tolerance)
 
@@ -147,7 +147,7 @@ class CoversTest(unittest.TestCase):
         prefix, _, values = lines[2].partition(": side ")
         self.assertEqual(prefix, f"want {PROGRESSIVE}")
         side, _, *rgb = values.split()
-        self.assertEqual(int(side), 160)
+        self.assertEqual(int(side), 240)
         for got in rgb:
             self.assertLess(abs(int(got) - 9), 9)
 

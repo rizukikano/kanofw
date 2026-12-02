@@ -376,8 +376,10 @@ static void shuffle_everything(App *app)
 {
     TrackList list = {list_storage, 0};
     int total = library_track_count();
-    for (int track = 0; track < total; track++) {
-        add_track(&list, track);
+    int picks = total < UI_MAX_LIST ? total : UI_MAX_LIST;
+    int phase = picks > 0 ? (int)(app->now % (uint32_t)(total / picks)) : 0;
+    for (int pick = 0; pick < picks; pick++) {
+        add_track(&list, (int)((int64_t)pick * total / picks) + phase);
     }
     play_list(app, &list, -1, true, "All songs");
 }

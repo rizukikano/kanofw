@@ -36,15 +36,15 @@ static bool keep_going(void *context)
 
 int main(int argc, char **argv)
 {
-    static uint16_t pixels[160 * 160 + 64];
-    static uint8_t chroma_scratch[2 * 80 * 80 + 64];
+    static uint16_t pixels[JPEG_MAX_SIDE * JPEG_MAX_SIDE + 64];
+    static uint8_t chroma_scratch[JPEG_SCRATCH_BYTES + 64];
     memset(chroma_scratch, 0x5A, sizeof chroma_scratch);
-    jpeg_set_scratch(chroma_scratch, 2 * 80 * 80);
+    jpeg_set_scratch(chroma_scratch, JPEG_SCRATCH_BYTES);
     if (argc < 3) {
         return 64;
     }
     bool quiet = strcmp(argv[1], "fuzz") == 0;
-    int max_side = quiet ? 160 : atoi(argv[1]);
+    int max_side = quiet ? JPEG_MAX_SIDE : atoi(argv[1]);
     rows_allowed = argc > 3 && !quiet ? atoi(argv[3]) : 1 << 30;
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);
@@ -63,14 +63,14 @@ int main(int argc, char **argv)
         }
         fclose(file);
         for (int guard = 0; guard < 64; guard++) {
-            pixels[160 * 160 + guard] = 0xBEEF;
+            pixels[JPEG_MAX_SIDE * JPEG_MAX_SIDE + guard] = 0xBEEF;
         }
         ByteSource source = {read_memory, &memory, memory.size};
         JpegOutput output = {pixels, max_side, 0, keep_going, NULL};
         JpegResult result = jpeg_decode_square(&source, 0, memory.size, &output);
         free(memory.data);
         for (int guard = 0; guard < 64; guard++) {
-            if (pixels[160 * 160 + guard] != 0xBEEF || chroma_scratch[2 * 80 * 80 + guard] != 0x5A) {
+            if (pixels[JPEG_MAX_SIDE * JPEG_MAX_SIDE + guard] != 0xBEEF || chroma_scratch[JPEG_SCRATCH_BYTES + guard] != 0x5A) {
                 return 9;
             }
         }

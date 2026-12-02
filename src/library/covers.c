@@ -10,7 +10,7 @@
 #include "tags.h"
 
 enum {
-    COVER_SIDE = 160,
+    COVER_SIDE = JPEG_MAX_SIDE,
     COVER_PIXELS = COVER_SIDE * COVER_SIDE,
     PENDING_MAX = 8,
     NO_ALBUM = -1
@@ -23,6 +23,7 @@ typedef struct Slot {
 } Slot;
 
 static uint16_t *pixel_memory;
+static _Alignas(8) uint8_t decoder_scratch[JPEG_SCRATCH_BYTES];
 static Slot slot;
 static int16_t pending[PENDING_MAX];
 static int pending_count;
@@ -30,26 +31,16 @@ static uint8_t missing[INDEX_MAX_ALBUMS / 8];
 static FatEntry file;
 static TrackTags tags;
 
-static uint32_t decoder_scratch_bytes(void)
-{
-    uint32_t png = png_memory_needed();
-    uint32_t jpeg = jpeg_scratch_needed();
-    return ((png > jpeg ? png : jpeg) + 7u) & ~7u;
-}
-
 uint32_t covers_memory_needed(void)
 {
-    return COVER_PIXELS * sizeof(uint16_t) + decoder_scratch_bytes();
+    return COVER_PIXELS * sizeof(uint16_t);
 }
 
 void covers_set_memory(void *memory, uint32_t bytes)
 {
     pixel_memory = bytes >= covers_memory_needed() ? memory : NULL;
-    uint32_t pixel_bytes = COVER_PIXELS * (uint32_t)sizeof(uint16_t);
-    uint8_t *decoder_scratch = pixel_memory != NULL ? (uint8_t *)memory + pixel_bytes : NULL;
-    uint32_t scratch_bytes = pixel_memory != NULL ? decoder_scratch_bytes() : 0;
-    png_set_memory(decoder_scratch, scratch_bytes);
-    jpeg_set_scratch(decoder_scratch, scratch_bytes);
+    png_set_memory(decoder_scratch, sizeof decoder_scratch);
+    jpeg_set_scratch(decoder_scratch, sizeof decoder_scratch);
     covers_reset();
 }
 

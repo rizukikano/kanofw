@@ -12,6 +12,11 @@ typedef enum JpegResult {
     JPEG_CORRUPT
 } JpegResult;
 
+enum {
+    JPEG_MAX_SIDE = 240,
+    JPEG_SCRATCH_BYTES = JPEG_MAX_SIDE * JPEG_MAX_SIDE / 2
+};
+
 typedef struct JpegOutput {
     uint16_t *pixels;
     int max_side;

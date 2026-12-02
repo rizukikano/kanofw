@@ -24,7 +24,7 @@
 #define DMA_CONTROL_LOW_LOOPED 0x18909124u
 
 enum {
-    RING_BLOCKS = 9,
+    RING_BLOCKS = 8,
     BLOCK_WORDS = 4088,
     RING_WORDS = RING_BLOCKS * BLOCK_WORDS,
     RING_FRAMES = RING_WORDS / 2,
@@ -50,16 +50,19 @@ typedef struct AlacStream {
 } AlacStream;
 
 typedef struct PlaybackMemory {
-    TrackTags tags;
     int32_t left[FLAC_MAX_BLOCK];
     int32_t right[FLAC_MAX_BLOCK];
-    union {
-        Mp3Stream mp3;
-        WavStream wav;
-        AlacStream alac;
-        AacStream aac;
-    } stream;
 } PlaybackMemory;
+
+typedef union Streams {
+    Mp3Stream mp3;
+    WavStream wav;
+    AlacStream alac;
+    AacStream aac;
+} Streams;
+
+static TrackTags track_tags;
+static Streams streams;
 
 static uint32_t *ring_storage;
 static DmaItem items[RING_BLOCKS];
@@ -215,7 +218,7 @@ static int read_core1_block(void)
 static int read_block(void)
 {
     if (format == MEDIA_MP3) {
-        return mp3_read_block(&memory->stream.mp3, memory->left, memory->right, FLAC_MAX_BLOCK);
+        return mp3_read_block(&streams.mp3, memory->left, memory->right, FLAC_MAX_BLOCK);
     }
     if (format == MEDIA_FLAC && on_core1) {
         return read_core1_block();
@@ -224,10 +227,10 @@ static int read_block(void)
         return flac_read_block(&fast_stream.flac, memory->left, memory->right, FLAC_MAX_BLOCK);
     }
     if (format == MEDIA_M4A && !lossless_m4a) {
-        return aac_read_block(&memory->stream.aac, memory->left, memory->right, FLAC_MAX_BLOCK);
+        return aac_read_block(&streams.aac, memory->left, memory->right, FLAC_MAX_BLOCK);
     }
     if (format == MEDIA_M4A) {
-        AlacStream *alac = &memory->stream.alac;
+        AlacStream *alac = &streams.alac;
         uint32_t offset;
         uint32_t size;
         if (!mp4_sample(&alac->track, alac->next_packet, &offset, &size)) {
@@ -237,8 +240,8 @@ static int read_block(void)
         return alac_decode_packet(&fast_stream.alac, offset, size, memory->left, memory->right,
                                   FLAC_MAX_BLOCK);
     }
-    int count = wav_read_block(&memory->stream.wav, memory->left, memory->right, FLAC_MAX_BLOCK);
-    int extra = memory->stream.wav.bits - track_bits;
+    int count = wav_read_block(&streams.wav, memory->left, memory->right, FLAC_MAX_BLOCK);
+    int extra = streams.wav.bits - track_bits;
     for (int index = 0; extra > 0 && index < count; index++) {
         memory->left[index] >>= extra;
         memory->right[index] >>= extra;
@@ -417,7 +420,7 @@ static bool open_output(uint32_t rate)
 
 static bool open_m4a(uint32_t *rate)
 {
-    AlacStream *alac = &memory->stream.alac;
+    AlacStream *alac = &streams.alac;
     lossless_m4a = mp4_open(&alac->track, &source) && alac->track.codec == MP4_CODEC_ALAC;
     audio_offset = 0;
     if (lossless_m4a) {
@@ -430,7 +433,7 @@ static bool open_m4a(uint32_t *rate)
         track_bits = fast_stream.alac.bits;
         duration_ms = mp4_duration_ms(&alac->track);
     } else {
-        AacStream *aac = &memory->stream.aac;
+        AacStream *aac = &streams.aac;
         if (!aac_open(aac, &source)) {
             return false;
         }
@@ -445,10 +448,10 @@ static bool open_m4a(uint32_t *rate)
 static uint32_t seek_m4a(uint32_t position_ms)
 {
     if (!lossless_m4a) {
-        aac_seek_ms(&memory->stream.aac, position_ms);
+        aac_seek_ms(&streams.aac, position_ms);
         return position_ms;
     }
-    AlacStream *alac = &memory->stream.alac;
+    AlacStream *alac = &streams.alac;
     uint64_t frame = (uint64_t)position_ms * track_rate / 1000;
     alac->next_packet = (uint32_t)(frame / fast_stream.alac.frame_length);
     return (uint32_t)((uint64_t)alac->next_packet * fast_stream.alac.frame_length * 1000 / track_rate);
@@ -521,7 +524,7 @@ static bool open_track(int track)
             return false;
         }
     } else if (kind == MEDIA_MP3) {
-        Mp3Stream *mp3 = &memory->stream.mp3;
+        Mp3Stream *mp3 = &streams.mp3;
         if (!mp3_open(mp3, &source, &fast_stream.mp3)) {
             return false;
         }
@@ -531,7 +534,7 @@ static bool open_track(int track)
         audio_offset = mp3->audio_offset;
         duration_ms = (uint32_t)entry->seconds * 1000;
     } else if (kind == MEDIA_WAV) {
-        WavStream *wav = &memory->stream.wav;
+        WavStream *wav = &streams.wav;
         if (!wav_open(wav, &source)) {
             return false;
         }
@@ -551,7 +554,7 @@ static bool open_track(int track)
         return false;
     }
     format = kind;
-    TrackTags *tags = &memory->tags;
+    TrackTags *tags = &track_tags;
     bool tagged = tags_read(&source, tags);
     replay_flags = tagged ? tags->gain_flags : 0;
     replay_track_cb = tags->gain_track_cb;
@@ -655,14 +658,14 @@ void audio_seek_ms(uint32_t position_ms)
         return;
     }
     position_ms = position_ms < duration_ms ? position_ms : duration_ms - 1;
-    uint32_t span = format == MEDIA_WAV ? memory->stream.wav.data_bytes : file.size - audio_offset;
+    uint32_t span = format == MEDIA_WAV ? streams.wav.data_bytes : file.size - audio_offset;
     uint32_t target = audio_offset + (uint32_t)((uint64_t)span * position_ms / duration_ms);
     if (format == MEDIA_M4A) {
         position_ms = seek_m4a(position_ms);
     } else if (format == MEDIA_MP3) {
-        mp3_seek_bytes(&memory->stream.mp3, target);
+        mp3_seek_bytes(&streams.mp3, target);
     } else if (format == MEDIA_WAV) {
-        wav_seek_bytes(&memory->stream.wav, target);
+        wav_seek_bytes(&streams.wav, target);
     } else {
         seek_flac(target);
     }

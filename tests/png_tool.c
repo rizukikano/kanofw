@@ -28,7 +28,7 @@ static bool read_memory(void *context, uint32_t offset, void *buffer, uint32_t l
     return true;
 }
 
-static uint16_t pixels[160 * 160 + 64];
+static uint16_t pixels[JPEG_MAX_SIDE * JPEG_MAX_SIDE + 64];
 static uint8_t decoder_area[40000];
 static uint8_t window[PNG_WINDOW_BYTES + 64];
 
@@ -70,14 +70,14 @@ int main(int argc, char **argv)
         fclose(file);
         ByteSource source = {read_memory, &memory, memory.size};
         for (size_t guard = 0; guard < 64; guard++) {
-            pixels[160 * 160 + guard] = 0xBEEF;
+            pixels[JPEG_MAX_SIDE * JPEG_MAX_SIDE + guard] = 0xBEEF;
             window[PNG_WINDOW_BYTES + guard] = 0xAB;
         }
         Abort abort_state = {0, stop_after};
         JpegOutput output = {pixels, max_side, 0, keep_going, &abort_state};
         JpegResult result = png_decode_square(&source, 0, memory.size, &output, window, PNG_WINDOW_BYTES);
         for (size_t guard = 0; guard < 64; guard++) {
-            if (pixels[160 * 160 + guard] != 0xBEEF || window[PNG_WINDOW_BYTES + guard] != 0xAB) {
+            if (pixels[JPEG_MAX_SIDE * JPEG_MAX_SIDE + guard] != 0xBEEF || window[PNG_WINDOW_BYTES + guard] != 0xAB) {
                 return 9;
             }
         }

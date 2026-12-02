@@ -54,7 +54,7 @@ screen. The bottom bar has four tabs:
 - **Home**: the categories side by side on top (the current one in a pill), then the list. Pressing OK on that row moves to the next category:
   Albums, Artists, Genres, Recent (recently played), Favorites, then back to Albums. Artists open a list of
   their albums, albums and genres open their songs. Favorites lists liked albums, then liked songs.
-- **All songs**: Shuffle all, then every song (up to 5,000).
+- **All songs**: Shuffle all (1,024 songs picked evenly from the whole library), then every song (the first 1,024).
 - **Playlist**: the `.m3u` and `.m3u8` files on the card.
 - **Settings**.
 
@@ -135,7 +135,7 @@ Run them with `..\toolchains\.venv\Scripts\python.exe`.
 | Code and vectors | `0x03050000` | `0x38000` max: images whose code ends above `0x03088000` do not boot (V185-V187); standalone image only; the stock slot holds `0x29C14`) |
 | Library names (`.high_ram`) | `0x0308E000` | 64 KB: album, artist and genre names. Song titles live in `kanofw.lib` |
 | Stack top | `0x03004000` | grows down |
-| Core 1 RAM (`0x01000000`) | `0x01000000` | 384 KB: start-up words for core 1 (256 B area), the Now Playing cover and the image decoder (68 KB), the audio ring (9 DMA blocks, 144 KB: 417 ms at 44.1 kHz, 192 ms at 96 kHz), playback buffers, library index, then the core 1 FLAC decoder at `0x01059400` and its control block at `0x0105FF00` |
+| Core 1 RAM (`0x01000000`) | `0x01000000` | 384 KB: start-up words for core 1 (256 B area), the cover at 240 px (113 KB), the audio ring (8 DMA blocks, 128 KB: 371 ms at 44.1 kHz, 170 ms at 96 kHz), the two decode output buffers (36 KB), library index, then the core 1 FLAC decoder at `0x01059400` and its control block at `0x0105FF00` |
 
 Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
 

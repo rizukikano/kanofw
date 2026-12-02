@@ -7,7 +7,7 @@
 
 enum {
     INPUT_BYTES = 2048,
-    MAX_SIDE = 160,
+    MAX_SIDE = JPEG_MAX_SIDE,
     MAX_COMPONENTS = 3,
     BLOCK = 64,
     COEFFICIENT_LIMIT = 2047,
@@ -129,7 +129,7 @@ static uint8_t *scratch;
 
 uint32_t jpeg_scratch_needed(void)
 {
-    return 2 * HALF_SIDE * HALF_SIDE;
+    return JPEG_SCRATCH_BYTES;
 }
 
 void jpeg_set_scratch(void *memory, uint32_t bytes)
