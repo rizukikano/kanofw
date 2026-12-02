@@ -38,8 +38,7 @@ state and the volume, the position and length ("0:21 / 3:34", plus "Paused"), an
 the bottom. Nothing on it is selectable: every action is on a key. The menu (OK double press) has Add
 to favorites, Shuffle, Repeat, Up next, and the album's songs.
 
-The lock screen shows the lock, the volume and the battery at the top, the whole cover edge to edge (240 px, uncropped), "title • artist"
-and "Scroll to unlock".
+The lock screen shows a small lock, the volume (speaker icon and number) and the battery at the top, the whole cover edge to edge (240 px, uncropped) with a "Scroll to unlock" pill over its lower edge, then "title • artist" and a progress bar for the song.
 
 At power-on the name "kanofw" fades in for about 0.7 s before the library loads.
 
