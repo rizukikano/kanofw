@@ -1,3 +1,5 @@
+#include <string.h>
+
 #include "gfx.h"
 #include "library.h"
 
@@ -170,18 +172,53 @@ uint16_t library_genre_color(int index)
     return GENRE_COLORS[index];
 }
 
+typedef struct Disc {
+    int x;
+    int y;
+    int radius;
+    uint8_t rgb[3];
+} Disc;
+
+typedef struct Art {
+    uint8_t sky[3];
+    uint8_t ground[3];
+    Disc discs[2];
+} Art;
+
+static void paint_disc(uint8_t *rgb, const Disc *disc, int x, int y)
+{
+    int distance = (x - disc->x) * (x - disc->x) + (y - disc->y) * (y - disc->y);
+    int edge = (disc->radius * disc->radius - distance) * 128 / disc->radius + 128;
+    int alpha = edge < 0 ? 0 : edge > 256 ? 256 : edge;
+    for (int channel = 0; channel < 3; channel++) {
+        rgb[channel] = (uint8_t)(rgb[channel] + (disc->rgb[channel] - rgb[channel]) * alpha / 256);
+    }
+}
+
 bool library_cover(int album, Cover *cover)
 {
-    enum { SIDE = 112 };
+    enum { SIDE = 240, HORIZON = 184 };
+    static const Art ARTS[2] = {
+        {{0x2B, 0x1B, 0x3A}, {0x14, 0x0E, 0x1E},
+         {{150, 100, 62, {0xF2, 0x8C, 0x5A}}, {84, 150, 28, {0xFF, 0xE2, 0xB0}}}},
+        {{0xDD, 0xE5, 0xC8}, {0x8E, 0x96, 0x86},
+         {{96, 104, 70, {0x7C, 0x9A, 0x3D}}, {168, 150, 34, {0x3D, 0x4A, 0x2A}}}},
+    };
     static uint16_t pixels[SIDE * SIDE];
     if (album != 1 && album != 4) {
         return false;
     }
+    const Art *art = &ARTS[album == 4];
     for (int y = 0; y < SIDE; y++) {
         for (int x = 0; x < SIDE; x++) {
-            int ring = ((x - SIDE / 2) * (x - SIDE / 2) + (y - SIDE / 2) * (y - SIDE / 2)) * 64 /
-                       (SIDE * SIDE);
-            pixels[y * SIDE + x] = RGB565(40 + x * 200 / SIDE, 30 + ring * 12, 220 - y * 180 / SIDE);
+            uint8_t rgb[3];
+            memcpy(rgb, art->sky, sizeof rgb);
+            paint_disc(rgb, &art->discs[0], x, y);
+            paint_disc(rgb, &art->discs[1], x, y);
+            if (y >= HORIZON) {
+                memcpy(rgb, art->ground, sizeof rgb);
+            }
+            pixels[y * SIDE + x] = RGB565(rgb[0], rgb[1], rgb[2]);
         }
     }
     *cover = (Cover){pixels, SIDE};

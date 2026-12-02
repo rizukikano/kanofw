@@ -3,6 +3,16 @@
 From-scratch firmware for the Fosi Audio DAP Neo (Rockchip RKnano, 2x Cortex-M3).
 Every line in `src/` is written for this project. Nothing is copied from Fosi's firmware or from NeoPod; NeoPod was read only for hardware facts (register addresses, pin numbers, the panel init sequence).
 
+| Home | Album | Now Playing |
+|---|---|---|
+| <img src="assets/screenshots/home.png" width="240" alt="Home: Albums, Artists, Genres, Recent and Favorites in a row, then the album list"> | <img src="assets/screenshots/album.png" width="240" alt="Album page: Shuffle, Add to favorites, numbered songs"> | <img src="assets/screenshots/now-playing.png" width="240" alt="Now Playing: cover, title, artist, status icons, format, seek bar, Up next"> |
+
+| Lock screen | Settings | Equalizer |
+|---|---|---|
+| <img src="assets/screenshots/lock.png" width="240" alt="Lock screen: full-width cover, Scroll to unlock, title and seek bar"> | <img src="assets/screenshots/settings.png" width="240" alt="Settings: Brightness, Equalizer, Bluetooth, USB file transfer"> | <img src="assets/screenshots/equalizer.png" width="240" alt="Equalizer: bands with frequency, gain and Q"> |
+
+Screens are rendered on a PC from the firmware's own UI code with a sample library (`python tools\ui_preview.py`).
+
 ## Status
 
 **1.0-beta** (build V236). Beta means: every feature below is built and passes the PC checks, but the

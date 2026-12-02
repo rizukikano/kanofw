@@ -47,6 +47,7 @@ SCENARIOS = [
     ["lock", "shot:32_lock_idle", "w:1", "w:-1", "w:1", "shot:33_lock_progress", "t:3000", "shot:36_lock_reset", "w:6", "w:-6", "w:5", "shot:37_lock_almost", "w:1", "shot:34_unlocked"],
     ["w:1", "ok", "w:2", "ok", "lock", "t:21000", "shot:46_lock_playing", "ok", "vol:2", "shot:49_lock_paused"],
     ["w:3", "ok", "w:2", "ok", "lock", "shot:35_lock_cjk"],
+    ["w:2", "ok", "w:2", "ok", "lock", "t:21000", "shot:75_lock_cover"],
     ["back", "w:3", "ok", "w:12", "ok", "shot:55_diagnostics", "ok", "t:2500", "shot:56_stopwatch_running", "ok", "w:1", "ok", "shot:57_stopwatch_reset"],
     ["back", "w:3", "ok", "w:10", "ok", "shot:69_wheel_speed", "w:3", "shot:66_rescan_row"],
     ["back", "w:3", "ok", "w:9", "shot:70_battery_row", "ok", "shot:71_battery_icon", "ok", "shot:72_battery_percent", "ok", "shot:73_battery_hidden", "ok", "shot:74_battery_default"],
@@ -90,6 +91,19 @@ def contact_sheet(images):
     sheet.save(OUT / "sheet.png")
 
 
+README_SHOTS = {"01_home": "home", "07_album": "album", "63_player_mp3": "now-playing",
+                "75_lock_cover": "lock", "28_settings": "settings", "30_equalizer": "equalizer"}
+
+
+def readme_shots(images):
+    folder = ROOT / "assets" / "screenshots"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, image in images:
+        if name in README_SHOTS:
+            image.resize((480, 640), Image.NEAREST).save(folder / f"{README_SHOTS[name]}.png",
+                                                         optimize=True)
+
+
 def main():
     compile_tool()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -101,6 +115,7 @@ def main():
                 name = step[5:]
                 images.append((name, to_png(OUT / f"{name}.raw", OUT / f"{name}.png")))
     contact_sheet(images)
+    readme_shots(images)
     print(f"{len(images)} screenshots in {OUT}")
 
 
