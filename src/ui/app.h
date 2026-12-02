@@ -101,7 +101,7 @@ typedef struct App {
     EqSettings eq;
     uint8_t eq_field;
     uint8_t eq_band;
-    uint8_t eq_slots[SAVE_PRESETS][SAVE_PRESET_BYTES];
+    uint8_t eq_slots[SAVE_PRESETS][2][SAVE_PRESET_BYTES];
     Player player;
     uint8_t liked[APP_MAX_TRACKS / 8];
     uint8_t liked_albums[APP_MAX_ALBUMS / 8];

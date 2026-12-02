@@ -552,21 +552,46 @@ enum {
     SLOT_MARKER = 0xA7
 };
 
+static void bands_from(EqBand *bands, const uint8_t *low, const uint8_t *high, bool has_high)
+{
+    EqSettings defaults = eq_defaults();
+    for (int band = 0; band < EQ_BANDS; band++) {
+        bands[band] = defaults.bands[band];
+    }
+    for (int index = 0; index < SAVE_LOW_BANDS; index++) {
+        const uint8_t *entry = low + index * 3;
+        int band = has_high || index < SAVE_LOW_BANDS - 1 ? index : EQ_BANDS - 1;
+        bands[band] = (EqBand){entry[0], (int8_t)entry[1], entry[2]};
+    }
+    for (int index = 0; has_high && index < EQ_BANDS - SAVE_LOW_BANDS; index++) {
+        const uint8_t *entry = high + index * 3;
+        bands[SAVE_LOW_BANDS + index] = (EqBand){entry[0], (int8_t)entry[1], entry[2]};
+    }
+}
+
+static void bands_to(const EqBand *bands, uint8_t *low, uint8_t *high)
+{
+    for (int band = 0; band < EQ_BANDS; band++) {
+        uint8_t *entry = band < SAVE_LOW_BANDS ? low + band * 3 : high + (band - SAVE_LOW_BANDS) * 3;
+        entry[0] = bands[band].frequency;
+        entry[1] = (uint8_t)bands[band].gain;
+        entry[2] = bands[band].q;
+    }
+}
+
 static bool preset_curve(const App *app, int preset, EqSettings *out)
 {
     if (preset < EQ_BUILTINS) {
         *out = eq_builtin(preset);
         return true;
     }
-    const uint8_t *slot = app->eq_slots[preset - EQ_BUILTINS];
-    if (slot[0] != SLOT_MARKER) {
+    const uint8_t *low = app->eq_slots[preset - EQ_BUILTINS][0];
+    const uint8_t *high = app->eq_slots[preset - EQ_BUILTINS][1];
+    if (low[0] != SLOT_MARKER) {
         return false;
     }
     *out = eq_defaults();
-    for (int band = 0; band < EQ_BANDS; band++) {
-        out->bands[band] = (EqBand){slot[1 + band * 3], (int8_t)slot[2 + band * 3],
-                                    slot[3 + band * 3]};
-    }
+    bands_from(out->bands, low + 1, high + 1, high[0] == SLOT_MARKER);
     *out = eq_sanitized(*out);
     return true;
 }
@@ -601,8 +626,10 @@ static void next_eq_preset(App *app)
         EqSettings curve;
         if (preset_curve(app, preset, &curve)) {
             bool on = app->eq.on || preset != 0;
+            int8_t preamp = app->eq.preamp;
             app->eq = curve;
             app->eq.on = on;
+            app->eq.preamp = preamp;
             eq_changed(app);
             return;
         }
@@ -611,19 +638,22 @@ static void next_eq_preset(App *app)
 
 static void save_eq_slot(App *app, int slot)
 {
-    uint8_t *bytes = app->eq_slots[slot];
-    bytes[0] = SLOT_MARKER;
-    for (int band = 0; band < EQ_BANDS; band++) {
-        bytes[1 + band * 3] = app->eq.bands[band].frequency;
-        bytes[2 + band * 3] = (uint8_t)app->eq.bands[band].gain;
-        bytes[3 + band * 3] = app->eq.bands[band].q;
-    }
+    uint8_t *low = app->eq_slots[slot][0];
+    uint8_t *high = app->eq_slots[slot][1];
+    low[0] = SLOT_MARKER;
+    high[0] = SLOT_MARKER;
+    bands_to(app->eq.bands, low + 1, high + 1);
     app->save_wanted = true;
     show_toast(app, "Saved to your preset");
 }
 
 static void adjust_eq(App *app, int steps)
 {
+    if (app->eq_band == EQ_BANDS) {
+        app->eq.preamp = (int8_t)clamp(app->eq.preamp + steps, -EQ_MAX_PREAMP_CUT, 0);
+        eq_changed(app);
+        return;
+    }
     EqBand *band = &app->eq.bands[app->eq_band % EQ_BANDS];
     if (app->eq_field == EQ_FIELD_FREQUENCY) {
         band->frequency = (uint8_t)clamp(band->frequency + steps, 0, EQ_FREQUENCY_COUNT - 1);
@@ -691,6 +721,9 @@ static void activate(App *app, const Item *item)
             app->usb_requested = item->value == SETTING_USB ? APP_USB_STORAGE : APP_USB_DAC;
         } else if (item->value == SETTING_RESCAN) {
             app->usb_requested = APP_RESCAN;
+        } else if (item->value == SETTING_EQ_PREAMP) {
+            app->eq_field = app->eq_band == EQ_BANDS && app->eq_field != 0 ? 0 : EQ_FIELD_GAIN;
+            app->eq_band = EQ_BANDS;
         } else if (item->value >= SETTING_EQ_BAND) {
             int band = item->value - SETTING_EQ_BAND;
             app->eq_field = app->eq_band == band ? (uint8_t)((app->eq_field + 1) % EQ_FIELDS) : 1;
@@ -1197,14 +1230,15 @@ void app_export(const App *app, SavedImage *image)
     image->screen_timeout = app->screen_timeout;
     image->auto_off = app->auto_off;
     image->pause_on_unplug = app->pause_on_unplug ? 1 : 0;
-    memcpy(image->presets, app->eq_slots, sizeof image->presets);
-    image->eq_marker = EQ_SAVED_MARKER;
-    image->eq_on = app->eq.on ? 1 : 0;
-    for (int band = 0; band < EQ_BANDS; band++) {
-        image->eq_bands[band][0] = app->eq.bands[band].frequency;
-        image->eq_bands[band][1] = (uint8_t)app->eq.bands[band].gain;
-        image->eq_bands[band][2] = app->eq.bands[band].q;
+    for (int slot = 0; slot < SAVE_PRESETS; slot++) {
+        memcpy(image->presets[slot], app->eq_slots[slot][0], SAVE_PRESET_BYTES);
+        memcpy(image->presets_high[slot], app->eq_slots[slot][1], SAVE_PRESET_BYTES);
     }
+    image->eq_marker = EQ_SAVED_MARKER;
+    image->eq_high_marker = EQ_SAVED_MARKER;
+    image->eq_on = app->eq.on ? 1 : 0;
+    image->eq_preamp = app->eq.preamp;
+    bands_to(app->eq.bands, image->eq_bands[0], image->eq_bands_high[0]);
     if (app_has_player(app)) {
         image->resume_id = library_track_id(app_current_track(app));
         image->resume_ms = app->player.position_ms;
@@ -1280,14 +1314,16 @@ void app_import(App *app, const SavedImage *image)
         app->wheel_speed = (uint8_t)((image->buttons >> 2 & 3) % WHEEL_SPEEDS);
         audio_set_high_gain(app->high_gain);
     }
-    memcpy(app->eq_slots, image->presets, sizeof app->eq_slots);
+    for (int slot = 0; slot < SAVE_PRESETS; slot++) {
+        memcpy(app->eq_slots[slot][0], image->presets[slot], SAVE_PRESET_BYTES);
+        memcpy(app->eq_slots[slot][1], image->presets_high[slot], SAVE_PRESET_BYTES);
+    }
     app->eq = eq_defaults();
     if (image->eq_marker == EQ_SAVED_MARKER) {
+        bool has_high = image->eq_high_marker == EQ_SAVED_MARKER;
         app->eq.on = image->eq_on != 0;
-        for (int band = 0; band < EQ_BANDS; band++) {
-            app->eq.bands[band] = (EqBand){image->eq_bands[band][0], (int8_t)image->eq_bands[band][1],
-                                           image->eq_bands[band][2]};
-        }
+        app->eq.preamp = has_high ? image->eq_preamp : 0;
+        bands_from(app->eq.bands, image->eq_bands[0], image->eq_bands_high[0], has_high);
         app->eq = eq_sanitized(app->eq);
     }
     audio_set_eq(&app->eq);

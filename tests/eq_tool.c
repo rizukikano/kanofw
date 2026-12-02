@@ -16,10 +16,10 @@ static int32_t original[SAMPLES];
 
 int main(int argc, char **argv)
 {
-    if (argc != 7 + 3 * EQ_BANDS) {
+    if (argc != 8 + 3 * EQ_BANDS) {
         return 64;
     }
-    EqSettings settings = {.on = atoi(argv[1]) != 0};
+    EqSettings settings = {.on = atoi(argv[1]) != 0, .preamp = (int8_t)atoi(argv[7 + 3 * EQ_BANDS])};
     for (int band = 0; band < EQ_BANDS; band++) {
         settings.bands[band] = (EqBand){(uint8_t)atoi(argv[7 + band * 3]), (int8_t)atoi(argv[8 + band * 3]),
                                         (uint8_t)atoi(argv[9 + band * 3])};

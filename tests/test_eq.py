@@ -13,7 +13,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 import make_eq_tables as design  # noqa: E402
 
 TOOL = ROOT / "build" / "eq_tool.exe"
-FLAT = [(7, 0, 1), (13, 0, 2), (17, 0, 2), (23, 0, 2), (27, 0, 1)]
+FLAT = [(2, 0, 1), (5, 0, 2), (8, 0, 2), (11, 0, 2), (14, 0, 2), (17, 0, 2), (20, 0, 2),
+        (23, 0, 2), (26, 0, 2), (29, 0, 1)]
 
 
 def compile_tool():
@@ -25,13 +26,14 @@ def compile_tool():
                     str(ROOT / "src" / "media" / "eq_tables.c")], check=True)
 
 
-def expected_db(bands, rate, frequency):
+def expected_db(bands, rate, frequency, preamp=0):
     sections = [design.biquad(design.KINDS[i], design.FREQUENCIES[f], g, design.Q_TENTHS[q] / 10, rate)
                 for i, (f, g, q) in enumerate(bands)
                 if g != 0 and design.FREQUENCIES[f] * 2 < rate]
     positive = sorted((g for _, g, _ in bands if g > 0), reverse=True)
     headroom = positive[0] + (sum(positive[1:]) + 1) // 2 if positive else 0
-    return design.response_db(sections, frequency, rate) - headroom
+    headroom = max(headroom, 3) if sections else headroom
+    return design.response_db(sections, frequency, rate) - min(headroom - preamp, 36)
 
 
 class EqTest(unittest.TestCase):
@@ -39,10 +41,11 @@ class EqTest(unittest.TestCase):
     def setUpClass(cls):
         compile_tool()
 
-    def run_eq(self, bands, rate, bits, frequency, amplitude=0.1, chunk=4096, on=1):
+    def run_eq(self, bands, rate, bits, frequency, amplitude=0.1, chunk=4096, on=1, preamp=0):
         flat = [str(value) for band in bands for value in band]
         result = subprocess.run([str(TOOL), str(on), str(rate), str(bits), str(frequency),
-                                 str(amplitude), str(chunk), *flat], capture_output=True, text=True)
+                                 str(amplitude), str(chunk), *flat, str(preamp)],
+                                capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         first, second = result.stdout.split("\n")[:2]
         gain, extreme, mirrored, identical = first.split()
@@ -55,8 +58,8 @@ class EqTest(unittest.TestCase):
 
     def test_each_band_type_matches_its_design_at_every_rate(self):
         cases = [[(7, 6, 1)] + FLAT[1:], [(7, -9, 3)] + FLAT[1:],
-                 FLAT[:2] + [(17, 12, 4)] + FLAT[3:], FLAT[:2] + [(19, -12, 0)] + FLAT[3:],
-                 FLAT[:4] + [(26, 8, 1)], FLAT[:4] + [(27, -6, 2)]]
+                 FLAT[:2] + [(17, 12, 4)] + FLAT[3:], FLAT[:6] + [(19, -12, 0)] + FLAT[7:],
+                 FLAT[:9] + [(26, 8, 1)], FLAT[:9] + [(27, -6, 2)]]
         for bands in cases:
             for rate in design.RATES:
                 for frequency in (60, 150, 1000, 2500, 8000, 14000):
@@ -68,7 +71,7 @@ class EqTest(unittest.TestCase):
         generator = random.Random(3)
         for _ in range(25):
             bands = [(generator.randrange(4, 31), generator.randrange(-12, 13),
-                      generator.randrange(7)) for _ in range(5)]
+                      generator.randrange(7)) for _ in range(10)]
             rate = generator.choice(design.RATES)
             frequency = generator.choice((50, 200, 700, 3000, 9000, 15000))
             with self.subTest(bands=bands, rate=rate, frequency=frequency):
@@ -91,7 +94,7 @@ class EqTest(unittest.TestCase):
                                expected_db(bands, 44100, 60), delta=0.2)
 
     def test_full_scale_input_never_exceeds_the_sample_range(self):
-        loud = [(7, 12, 1), (13, 12, 2), (17, 12, 2), (23, 12, 2), (27, 12, 1)]
+        loud = [(f, 12, q) for f, _, q in FLAT]
         for bits in (16, 24):
             with self.subTest(bits=bits):
                 extreme = self.run_eq(loud, 44100, bits, 400, amplitude=1.0)[1]
@@ -101,11 +104,21 @@ class EqTest(unittest.TestCase):
         self.assertTrue(self.run_eq([(7, 5, 1)] + FLAT[1:], 48000, 24, 300)[2])
 
     def test_block_size_does_not_change_the_output(self):
-        bands = [(7, 5, 1), (13, -4, 3), (17, 3, 2), (23, -6, 5), (27, 4, 1)]
+        bands = [(7, 5, 1), (13, -4, 3), (17, 3, 2), (23, -6, 5)] + FLAT[4:9] + [(27, 4, 1)]
         whole = self.run_eq(bands, 44100, 24, 440, chunk=1 << 17)[4]
         for chunk in (1, 7, 1152, 4096):
             with self.subTest(chunk=chunk):
                 self.assertEqual(self.run_eq(bands, 44100, 24, 440, chunk=chunk)[4], whole)
+
+    def test_any_active_band_lowers_the_level_by_at_least_3_db(self):
+        small_cut = FLAT[:5] + [(17, -2, 2)] + FLAT[6:]
+        self.assertAlmostEqual(self.run_eq(small_cut, 44100, 24, 100)[0], -3.0, delta=0.15)
+
+    def test_preamp_lowers_the_level_by_its_value(self):
+        self.assertAlmostEqual(self.run_eq(FLAT, 44100, 24, 1000, preamp=-6)[0], -6.0, delta=0.1)
+        boosted = [(7, 6, 1)] + FLAT[1:]
+        self.assertAlmostEqual(self.run_eq(boosted, 44100, 24, 1000, preamp=-4)[0],
+                               expected_db(boosted, 44100, 1000, -4), delta=0.15)
 
     def test_unknown_rate_or_out_of_range_settings_are_safe(self):
         boosted = [(7, 6, 1)] + FLAT[1:]

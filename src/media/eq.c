@@ -33,7 +33,7 @@ void eq_reset(Eq *eq)
 
 EqSettings eq_defaults(void)
 {
-    static const uint8_t FREQUENCIES[EQ_BANDS] = {7, 13, 17, 23, 27};
+    static const uint8_t FREQUENCIES[EQ_BANDS] = {2, 5, 8, 11, 14, 17, 20, 23, 26, 29};
     EqSettings settings = {.on = false};
     for (int band = 0; band < EQ_BANDS; band++) {
         settings.bands[band] = (EqBand){FREQUENCIES[band], 0, band == 0 || band == EQ_BANDS - 1 ? 1 : 2};
@@ -44,7 +44,10 @@ EqSettings eq_defaults(void)
 static const char *const BUILTIN_NAMES[EQ_BUILTINS] = {"Flat", "Bass boost", "Treble boost",
                                                        "Vocal"};
 static const int8_t BUILTIN_GAINS[EQ_BUILTINS][EQ_BANDS] = {
-    {0, 0, 0, 0, 0}, {6, 2, 0, 0, 0}, {0, 0, 0, 3, 5}, {-2, 0, 3, 3, -1}};
+    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {6, 5, 3, 1, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0, 1, 3, 4, 5},
+    {-2, -1, 0, 1, 3, 3, 2, 0, -1, -1}};
 
 const char *eq_builtin_name(int index)
 {
@@ -80,6 +83,9 @@ EqSettings eq_sanitized(EqSettings settings)
             entry->gain < -EQ_MAX_GAIN || entry->gain > EQ_MAX_GAIN) {
             *entry = defaults.bands[band];
         }
+    }
+    if (settings.preamp > 0 || settings.preamp < -EQ_MAX_PREAMP_CUT) {
+        settings.preamp = 0;
     }
     return settings;
 }
@@ -157,6 +163,7 @@ static int headroom_for(const EqSettings *settings)
 void eq_configure(Eq *eq, const EqSettings *settings, uint32_t sample_rate)
 {
     eq->bands = 0;
+    eq->active = false;
     eq_reset(eq);
     int rate_index = -1;
     for (int index = 0; index < EQ_RATE_COUNT; index++) {
@@ -174,7 +181,11 @@ void eq_configure(Eq *eq, const EqSettings *settings, uint32_t sample_rate)
             design(eq->coefficients[eq->bands++], band, clean.bands[band], rate_index);
         }
     }
-    eq->pregain = EQ_ATTENUATION[headroom_for(&clean)];
+    int headroom = headroom_for(&clean);
+    headroom = eq->bands > 0 && headroom < EQ_MIN_HEADROOM ? EQ_MIN_HEADROOM : headroom;
+    headroom -= clean.preamp;
+    eq->pregain = EQ_ATTENUATION[headroom > EQ_MAX_HEADROOM ? EQ_MAX_HEADROOM : headroom];
+    eq->active = eq->bands > 0 || clean.preamp < 0;
 }
 
 static void process_channel(const Eq *preset, EqHistory *history, int32_t *samples,
@@ -194,7 +205,7 @@ static void process_channel(const Eq *preset, EqHistory *history, int32_t *sampl
 
 void eq_process(Eq *eq, int32_t *left, int32_t *right, int count, int bits)
 {
-    if (eq->bands == 0 || bits < 8 || bits > 24) {
+    if (!eq->active || bits < 8 || bits > 24) {
         return;
     }
     int32_t limit = (int32_t)((1u << (bits - 1)) - 1);

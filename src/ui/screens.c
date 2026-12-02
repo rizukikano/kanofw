@@ -372,7 +372,6 @@ static void eq_value(Ui *ui, int right, int y, const char *text, bool editing)
 
 static void eq_band_row(Ui *ui, int y, int band)
 {
-    static const char *const KINDS[EQ_BANDS] = {"Low shelf", "Peak", "Peak", "Peak", "High shelf"};
     Rect screen;
     bool focused;
     Rect rect = {MARGIN, y, SCREEN_W - 2 * MARGIN, EQ_BAND_ROW};
@@ -386,7 +385,8 @@ static void eq_band_row(Ui *ui, int y, int band)
     }
     EqBand entry = app->eq.bands[band];
     char text[16];
-    text_format(text, sizeof text, "%u  %s", (unsigned)(band + 1), KINDS[band]);
+    text_format(text, sizeof text, "%u  %s", (unsigned)(band + 1),
+                band == 0 ? "Low shelf" : band == EQ_BANDS - 1 ? "High shelf" : "Peak");
     gfx_text(ui->canvas, &FONT_LABEL, screen.x + 10, screen.y + 6, text, COLOR_TEXT_2, 0);
     int line = screen.y + 26;
     unsigned hertz = EQ_FREQUENCY_HZ[entry.frequency];
@@ -422,6 +422,12 @@ static void build_eq(Ui *ui)
     wireless_row(ui, y, SETTING_EQ_PRESET, "Preset", app_eq_preset_name(ui->app, preset),
                  COLOR_TEXT);
     y += WIRELESS_ROW + 4;
+    char preamp[12];
+    bool editing = ui->app->eq_band == EQ_BANDS && ui->app->eq_field != 0;
+    text_format(preamp, sizeof preamp, ui->app->eq.preamp < 0 ? "-%u dB" : "0 dB",
+                (unsigned)-ui->app->eq.preamp);
+    wireless_row(ui, y, SETTING_EQ_PREAMP, "Preamp", preamp, editing ? COLOR_ACCENT : COLOR_TEXT);
+    y += WIRELESS_ROW + 4;
     for (int band = 0; band < EQ_BANDS; band++) {
         eq_band_row(ui, y, band);
         y += EQ_BAND_ROW + 2;
@@ -431,7 +437,7 @@ static void build_eq(Ui *ui)
         char label[24];
         text_format(label, sizeof label, "Save as my preset %d", slot + 1);
         wireless_row(ui, y, SETTING_EQ_SAVE + slot, label,
-                     ui->app->eq_slots[slot][0] != 0 ? "Saved" : "Empty", COLOR_TEXT_2);
+                     ui->app->eq_slots[slot][0][0] != 0 ? "Saved" : "Empty", COLOR_TEXT_2);
         y += WIRELESS_ROW + 2;
     }
     wireless_row(ui, y, SETTING_EQ_RESET, "Reset all bands", "", COLOR_TEXT_2);

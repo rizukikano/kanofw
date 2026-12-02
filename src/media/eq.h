@@ -15,6 +15,7 @@ typedef struct EqHistory {
 
 typedef struct Eq {
     int bands;
+    bool active;
     int32_t pregain;
     int32_t coefficients[EQ_BANDS][5];
     EqHistory history[2][EQ_BANDS];

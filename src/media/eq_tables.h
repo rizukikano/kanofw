@@ -4,7 +4,9 @@
 #include <stdint.h>
 
 enum {
-    EQ_BANDS = 5,
+    EQ_BANDS = 10,
+    EQ_MIN_HEADROOM = 3,
+    EQ_MAX_PREAMP_CUT = 12,
     EQ_BUILTINS = 4,
     EQ_RATE_COUNT = 6,
     EQ_FREQUENCY_COUNT = 31,
@@ -22,6 +24,7 @@ typedef struct EqBand {
 
 typedef struct EqSettings {
     bool on;
+    int8_t preamp;
     EqBand bands[EQ_BANDS];
 } EqSettings;
 
