@@ -44,189 +44,43 @@ Album art comes from the picture embedded in an album's first track. If that is 
 
 ## Controls
 
-| Input | Action |
+The player has a scroll wheel, an **OK** button, **VOL+** and **VOL-**, and **Power**. What a key does
+depends on the screen.
+
+### Lists and menus (Home, All songs, Playlist, Settings, album pages)
+
+| Key | Action |
 |---|---|
-| Scroll wheel | Move focus, one row per two wheel steps. Settings → **Wheel speed** changes that: Normal (two steps), Slow (three) or Fast (every step). A fast spin (10 rows at 12 per second or more) moves a page (6 rows) per step in every list; pause to return to single steps |
-| OK tap | Select. In Now Playing: play / pause |
-| OK double press | Back. On Home, first back to the category pill; on a top-level tab, jump to the bottom bar (and back). In Now Playing: open the menu |
-| OK hold | On the Home category pill with Albums or Artists shown: open the letter picker (the wheel picks a first letter, OK jumps to it, a double press cancels). Elsewhere: open or close Now Playing. On a song row other than the playing one, while music is queued: play that song next; hold again to move it to the end of the queue |
-| VOL+ / VOL- | Volume (shown as an overlay). In Now Playing: VOL+ previous song, VOL- next song; hold VOL+ to rewind, hold VOL- to fast-forward |
-| Power tap | Screen off / on |
-| Power hold 1.5 s | Power off |
+| Wheel | Move up and down |
+| OK tap | Open or select the highlighted row |
+| OK double press | Go back one screen. On a tab's first screen: jump to the bottom bar, and back |
+| OK hold | Open Now Playing |
+| OK hold on a song | While music is playing: play that song next. Hold again: move it to the end of the queue |
+| VOL+ / VOL- | Volume |
 
-In Now Playing the wheel changes the volume. The screen shows the volume and battery at the top, the
-cover, title and artist, the shuffle / repeat / favourite state with the format beside it (for example
-"FLAC 24/96" or "MP3 256k"), the seek bar with position and length ("0:21 / 3:34", plus "Paused"), and
-the next song at the bottom. The seek bar is in the accent colour while playing and white when paused.
-Nothing on the screen is selectable: every action is on a key. The menu (OK double press) has Add to
-favorites, Shuffle, Repeat, Up next, and the album's songs.
+On Home, OK on the category row moves to the next category, an OK double press returns to that row
+first, and OK hold on it (with Albums or Artists shown) opens the letter picker: turn the wheel to a
+letter, OK to jump, double press to cancel.
 
-The lock screen shows a small lock, the volume (speaker icon and number) and the battery at the top, the whole cover edge to edge (240 px, uncropped) with a "Scroll to unlock" pill over its lower edge, then "title • artist" and a progress bar for the song.
+### Now Playing
 
-At power-on the name "kanofw" fades in for about 0.7 s before the library loads.
-
-The top bar of Home, All songs, Playlist and Settings shows the screen title and, from the left: play
-status (when a song is loaded), headphone gain (Lo or Hi), volume, Bluetooth and the battery. On a
-long title the gain label gives way first.
-
-## Screens
-
-Every list is one vertical column of text rows; album art appears only in Now Playing and on the lock
-screen. The bottom bar has four tabs:
-
-- **Home**: the categories side by side on top (the current one in a pill), then the list. Pressing OK on that row moves to the next category:
-  Albums, Artists, Genres, Recent (recently played), Favorites, then back to Albums. Artists open a list of
-  their albums, albums and genres open their songs. Favorites lists liked albums, then liked songs.
-- **All songs**: Shuffle all (1,024 songs picked evenly from the whole library), then every song (the first 1,024).
-- **Playlist**: the `.m3u` and `.m3u8` files on the card.
-- **Settings**.
-
-Album, artist, genre and playlist pages start with a Shuffle row; pressing OK on a song plays the
-list from there. OK hold opens or closes Now Playing.
-
-## Layout
-
-| Path | Contents | Runs on |
-|---|---|---|
-| `src/board/` | Startup, GPIO, timing, LCD, keys, main loop, input test | Device only |
-| `src/fs/` | Read-only FAT16/FAT32/exFAT reader (UTF-8 names), SD card identification protocol | Device and PC |
-| `src/library/` | Library indexer: scans the card, reads tags, groups albums, artists, genres | Device and PC |
-| `src/media/` | Tag reader; FLAC, ALAC, AAC, MP3 and WAV decoders; JPEG and PNG cover decoders; EQ, ReplayGain, the audio ring | Device and PC |
-| `src/core1/` | The FLAC decoder image for the second core (`kanofw.c1`) | Device only |
-| `src/bt/`, `src/usb/` | Bluetooth link and USB mass storage / USB DAC | Device and PC |
-| `src/ui/` | Graphics, fonts, app state, screens, play queue, button gestures | Device and PC |
-| `assets/fonts/` | Inter (OFL-1.1), Material Icons (Apache-2.0) and Roboto (Apache-2.0, used only for `extra.fnt`); licenses included | Source for `tools/make_fonts.py` |
-
-## Install
-
-You need a Windows PC, a USB-C data cable, the player's SD card, and 10 minutes. Flashing replaces
-Fosi's firmware; [Back to stock](#back-to-stock) undoes it.
-
-### 1. Download
-
-From the [1.0-beta release](https://github.com/rizukikano/kanofw/releases/tag/1.0-beta):
-
-| File | What it is |
+| Key | Action |
 |---|---|
-| `kanofw-1.0-beta.IMG` | The firmware (1 MB) |
-| `kanofw-1.0-beta-sdcard.zip` | Four files for the SD card |
-| `flasher.py` | The flashing tool (needs [Python 3.8+](https://www.python.org/downloads/), nothing else) |
+| Wheel | Volume |
+| OK tap | Play / pause |
+| OK double press | Open the menu: Add to favorites, Shuffle, Repeat, Up next, the album's songs |
+| OK hold | Close Now Playing |
+| VOL+ tap | Previous song |
+| VOL- tap | Next song |
+| VOL+ hold | Rewind |
+| VOL- hold | Fast-forward |
 
-### 2. Prepare the SD card
+### Lock screen
 
-Unzip `kanofw-1.0-beta-sdcard.zip` and copy the four files to the **root** of the card, next to your music:
-
-| File | Size | Needed for |
-|---|---|---|
-| `kanofw.sav` | 8 KB | Settings, likes, Recent, EQ, resume point. Without it nothing is saved |
-| `kanofw.lib` | 512 KB | The saved library. Without it every start rescans the card |
-| `kanofw.c1` | 6 KB | FLAC decoding on the second core. Without it FLAC still plays, on the first core |
-| `extra.fnt` | 4.5 MB | Japanese, Chinese, Korean, Cyrillic, Greek. Without it those show as `?` |
-
-Updating later: copy only `kanofw.c1` again. Do **not** overwrite `kanofw.sav` (it holds your settings) or
-`kanofw.lib`. The card can be FAT16, FAT32 or exFAT.
-
-### 3. Install the USB driver (once)
-
-Install Rockchip's **DriverAssistant** (v5.x, `DriverInstall.exe` → Install Driver). It provides the
-driver for the player's recovery mode (USB `VID_2207 PID_262D`).
-
-### 4. Flash
-
-1. Run `python flasher.py`. A window opens; choose `kanofw-1.0-beta.IMG` and press **Flash**.
-2. Put the player in recovery mode: power it off, unplug USB, hold **VOL+**, **VOL-** and **OK**, plug
-   in USB, release after 3-5 seconds. The screen stays black.
-3. Flashing starts by itself: both firmware slots are written, read back and
-   compared, then the player restarts. A mismatch stops before the restart.
-4. Unplug USB, press the **reset** pinhole, press **Power**.
-
-Without a window: `python flasher.py --cli kanofw-1.0-beta.IMG`. The flasher only accepts DAP Neo
-images (1,048,580 bytes, `Rockchip`/`RKnanoFW` header).
-
-### 5. First start
-
-"kanofw" fades in, then the card is scanned once (this takes a while for a large library) and saved
-to `kanofw.lib`; later starts load that file instead. The bottom of Settings shows `kanofw V236`.
-
-### Back to stock
-
-Use the community **Fosi DAP Neo Firmware Restore Tool** (`restore-stock.py`) with Fosi's own image
-`DP3_V137.img`: enter recovery mode the same way and run it. `flasher.py` cannot do this (it only
-takes 1 MB kanofw images; the stock image is 13 MB). Neither the tool nor the stock image is part of
-this project.
-
-Recovery mode kept working after every image that failed to boot during development, so a bad flash
-has always been recoverable this way.
-
-## Build
-
-Needs `arm-none-eabi-gcc` (found in `..\toolchains\xpack-*` or on `PATH`) and Python 3.8+.
-
-`python build.py --standalone --version 236` writes `out\DP3_V236_standalone.IMG` and the card files in
-`out\sdcard\`. The standalone container (`tools/pack.py`) contains no Fosi file and is the only one
-with room for the current code.
-
-Regenerate fonts and icons after changing `tools/make_fonts.py`: `python tools\make_fonts.py`. From a
-checkout, `python tools\flasher.py` opens with the newest image in `out/` already chosen.
-
-## SD card
-
-- Music: FLAC, MP3, WAV or M4A (Apple Lossless, AAC) anywhere on a FAT16, FAT32 or exFAT card, up to 8 folders deep.
-- The four kanofw files go in the root (see [Install](#install)); `kanofw\extra.fnt` and `kanofw\kanofw.c1` also work.
-- `extra.fnt` is rebuilt with `python tools\make_extra_font.py` (Roboto, Apache-2.0; Noto Sans CJK JP, OFL-1.1).
-- `kanofw.c1` must match the firmware's protocol version; a mismatched file is ignored and FLAC is decoded on the first core. Copy it again whenever a release notes a new protocol.
-
-## Checks on the PC
-
-All use `zig cc` from `..\toolchains\.venv` (`pip install ziglang`).
-
-| Command | What it checks |
-|---|---|
-| `python tests\run_unit.py` | Play queue (shuffle, repeat, skip), OK-button tap/double/hold with debounce, text formatting, SD card identification against a simulated card |
-| `python tests\test_fat.py` | FAT16, FAT32 and exFAT reader against generated disk images, including Unicode names and fragmented files (78 cases) |
-| `python tests\test_tags.py` | Tag reader: FLAC Vorbis comments and pictures, ID3v2.2/2.3/2.4 (Latin-1, UTF-16, UTF-8), ID3v1, MP3 Xing/CBR duration, WAV; ~380 truncated or corrupted files with no out-of-range read |
-| `python tests\test_index.py` | Library indexer on FAT32 and exFAT images: album grouping, disc/track order, compilations, untagged files, hidden folders, full-index truncation |
-| `python tests\test_jpeg.py` | JPEG decoder against Pillow: all chroma layouts, every reduction factor, odd sizes, grayscale, restart markers, ~440 corrupted files |
-| `python tests\test_flac.py` | FLAC decoder against libFLAC output, sample for sample: every compression level, 8/16/24-bit, mono/stereo and all stereo modes, 22-192 kHz, silence, clipping, wasted bits, damaged frames, ~360 corrupted files |
-| `python tests\run_unit.py` (test_pcm_ring) | The audio ring: interleaving, wrap, full and underrun handling, flush, frame counting |
-| `python tests\run_unit.py` (test_save_file) | Saved state: round trip, newest copy wins, interrupted or garbled writes keep the previous copy, never writes outside the file |
-| `python tests\test_alac.py`, `tests\test_m4a.py` | Apple Lossless: packets and whole `.m4a` files against ffmpeg, bit for bit (16/24-bit, mono/stereo, 44.1-96 kHz, index before or after the audio, start at any packet, real files, damaged packets) |
-| `python tests\test_aac.py` | AAC-LC decoder against ffmpeg (within 1 of 65536 steps): 8 sample rates, mono/stereo, 24-320 kbit/s, M/S, intensity, TNS, noise substitution, every codebook and window type, 14 MP4 layouts, seek, real files, ~450 damaged files |
-| `python tests\test_flasher.py` | Flasher against a simulated player: both slots written and read back, Rockusb command layout, a read-back mismatch or refused write stops before the restart, wrong files refused |
-| `python tests\test_wav.py` | WAV reader against libsndfile, sample for sample: 8/16/24/32-bit, mono and stereo, the extensible header, extra chunks, seek, float and ADPCM refused, 200 damaged files |
-| `python tests\test_mp3.py` | MP3 decoder against mpg123 (within 2 of 65536 steps): all nine sample rates, mono, short blocks, CBR/VBR/ABR, ID3 skip, seek, truncated and corrupted files. Intensity stereo and mixed blocks are implemented but no encoder here produces them, so they are untested. |
-| `python tests\test_png.py` | PNG decoder against a numpy model of the same box filter: every colour type, all five row filters, stored/fixed/dynamic blocks, split IDAT chunks, abort, truncated and corrupted files |
-| `python tests\test_covers.py` | Cover cache: load on demand, missing and unsupported covers, abort and retry, visible covers never evicted |
-| `python tools\ui_preview.py` | Drives the real UI code through scripted key presses, saves screenshots to `build\preview\`, fails if strip rendering differs from whole-frame rendering |
-
-Run them with `..\toolchains\.venv\Scripts\python.exe`.
-
-## Memory map
-
-| Region | Address | Size |
-|---|---|---|
-| Entry vector (`.data`) | `0x03004000` | 8 B |
-| `.bss` | `0x03004008` | up to `0x0304C000` |
-| Code and vectors | `0x03050000` | `0x38000` max: images whose code ends above `0x03088000` do not boot (V185-V187); standalone image only; the stock slot holds `0x29C14`) |
-| Library names (`.high_ram`) | `0x0308E000` | 64 KB: album, artist and genre names. Song titles live in `kanofw.lib` |
-| Stack top | `0x03004000` | grows down |
-| Core 1 RAM (`0x01000000`) | `0x01000000` | 384 KB: start-up words for core 1 (256 B area), the cover at 240 px (113 KB), the audio ring (8 DMA blocks, 128 KB: 371 ms at 44.1 kHz, 170 ms at 96 kHz), the two decode output buffers (36 KB), library index, then the core 1 FLAC decoder at `0x01059400` and its control block at `0x0105FF00` |
-
-Initialised mutable globals are not allowed: there is no `.data` copy at startup, and the linker script rejects them.
-
-## Battery display
-
-Settings → **Battery display** (tap to cycle): Icon and % (default), Icon only, Percent only or Hidden. Percent only shows the number in green while charging and in red at 15% or less. The choice is saved in `kanofw.sav` and applies to every screen, including the lock screen. The Bluetooth symbol stays visible when the battery is hidden.
-
-## Lock screen
-
-Tapping Power turns the screen off; tapping it again shows the lock screen. With music queued it
-shows the cover, title, artist, progress and whether it is playing. On the lock screen: keep scrolling
-the wheel (either way, 18 clicks, a bar shows the progress; it resets after 2.5 s without scrolling) to unlock, tap OK to play or pause, double-tap OK for the next song; the volume
-keys work as usual.
-
-With the screen off the same keys still work without waking it: tap OK to play or pause, double-tap
-OK for the next song, VOL+ / VOL- for volume. The wheel does nothing until the screen is on.
+Tapping Power turns the screen off; tapping it again shows the lock screen. With music queued it shows
+the cover, title, artist and the seek bar. Unlocking takes 18 wheel clicks in either direction; a bar
+shows the progress and resets after 2.5 s without scrolling. The keys are listed under
+[Controls](#lock-screen-and-screen-off).
 
 ## Settings screen
 
