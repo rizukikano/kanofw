@@ -731,6 +731,9 @@ static void activate(App *app, const Item *item)
         } else if (item->value == SETTING_HOLD_SKIPS) {
             app->hold_skips = !app->hold_skips;
             app->save_wanted = true;
+        } else if (item->value == SETTING_WHEEL_SPEED) {
+            app->wheel_speed = (uint8_t)((app->wheel_speed + 1) % WHEEL_SPEEDS);
+            app->save_wanted = true;
         } else if (item->value == SETTING_GAIN) {
             app->high_gain = !app->high_gain;
             audio_set_high_gain(app->high_gain);
@@ -1124,7 +1127,7 @@ void app_export(const App *app, SavedImage *image)
     image->start_screen = app->start_screen;
     image->replay_mode = app->replay_mode;
     image->high_gain = app->high_gain;
-    image->buttons = (uint8_t)(app->swap_ok | app->hold_skips << 1);
+    image->buttons = (uint8_t)(app->swap_ok | app->hold_skips << 1 | app->wheel_speed << 2);
     image->screen_timeout = app->screen_timeout;
     image->auto_off = app->auto_off;
     image->pause_on_unplug = app->pause_on_unplug ? 1 : 0;
@@ -1210,6 +1213,7 @@ void app_import(App *app, const SavedImage *image)
         app->high_gain = image->high_gain == 1;
         app->swap_ok = (image->buttons & 1) != 0;
         app->hold_skips = (image->buttons & 2) != 0;
+        app->wheel_speed = (uint8_t)((image->buttons >> 2 & 3) % WHEEL_SPEEDS);
         audio_set_high_gain(app->high_gain);
     }
     memcpy(app->eq_slots, image->presets, sizeof app->eq_slots);
@@ -1378,42 +1382,6 @@ void app_frame_done(App *app)
     app->dirty = false;
 }
 
-static bool hero_color(const App *app, const View *view, uint16_t *color)
-{
-    (void)app;
-    switch (view->kind) {
-    case VIEW_ALBUM:
-        *color = library_album(view->arg).cover_top;
-        return true;
-    case VIEW_ARTIST:
-        for (int album = 0; album < library_album_count(); album++) {
-            if (library_album(album).artist == view->arg) {
-                *color = library_album(album).cover_top;
-                return true;
-            }
-        }
-        return false;
-    case VIEW_TRACKS:
-        if ((view->arg & 0xF) == SOURCE_GENRE) {
-            *color = library_genre_color(view->arg >> 4);
-            return true;
-        }
-        *color = RGB565(0x6A, 0x3D, 0xD4);
-        return (view->arg & 0xF) == SOURCE_LIKED;
-    default:
-        return false;
-    }
-}
-
-static void draw_player(App *app, Canvas *canvas)
-{
-    const Album album_value = library_album(library_track(app_current_track(app)).album);
-    const Album *album = &album_value;
-    gfx_gradient(canvas, (Rect){0, 0, SCREEN_W, SCREEN_H},
-                 gfx_blend(album->cover_top, COLOR_BG, 120), COLOR_BG);
-    layout(app, &shared_ui, canvas);
-}
-
 void app_draw(App *app, Canvas *canvas)
 {
     gfx_fill(canvas, (Rect){0, 0, SCREEN_W, SCREEN_H}, COLOR_BG);
@@ -1424,14 +1392,9 @@ void app_draw(App *app, Canvas *canvas)
         return;
     }
     if (view->kind == VIEW_PLAYER && app_has_player(app)) {
-        draw_player(app, canvas);
+        layout(app, &shared_ui, canvas);
         chrome_overlays(app, canvas);
         return;
-    }
-    uint16_t hero;
-    if (hero_color(app, view, &hero)) {
-        gfx_gradient(canvas, (Rect){0, -view->scroll_y, SCREEN_W, 300},
-                     gfx_blend(hero, COLOR_BG, 110), COLOR_BG);
     }
     chrome_header(app, canvas);
     gfx_set_clip(canvas, app_viewport(app));

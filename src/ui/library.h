@@ -8,8 +8,7 @@ typedef struct Album {
     uint16_t artist;
     uint8_t genre;
     uint16_t year;
-    uint16_t cover_top;
-    uint16_t cover_bottom;
+    uint16_t color;
     uint16_t first_track;
     uint16_t track_count;
 } Album;

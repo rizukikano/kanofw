@@ -23,7 +23,6 @@ typedef struct Canvas {
 } Canvas;
 
 uint16_t gfx_blend(uint16_t foreground, uint16_t background, uint32_t alpha);
-uint16_t gfx_mix(uint16_t from, uint16_t to, int step, int steps);
 
 Canvas gfx_canvas(uint16_t *pixels, int width, int top, int height);
 void gfx_set_clip(Canvas *canvas, Rect clip);
@@ -31,9 +30,7 @@ void gfx_reset_clip(Canvas *canvas);
 bool gfx_visible(const Canvas *canvas, Rect rect);
 
 void gfx_fill(Canvas *canvas, Rect rect, uint16_t color);
-void gfx_gradient(Canvas *canvas, Rect rect, uint16_t top, uint16_t bottom);
 void gfx_round_rect(Canvas *canvas, Rect rect, int radius, uint16_t color);
-void gfx_round_gradient(Canvas *canvas, Rect rect, int radius, uint16_t top, uint16_t bottom);
 void gfx_round_frame(Canvas *canvas, Rect rect, int radius, int thickness, uint16_t color);
 void gfx_circle(Canvas *canvas, int center_x, int center_y, int radius, uint16_t color);
 void gfx_icon(Canvas *canvas, const Icon *icon, int x, int y, uint16_t color);

@@ -24,14 +24,6 @@ uint16_t gfx_blend(uint16_t foreground, uint16_t background, uint32_t alpha)
     return (uint16_t)(mixed | mixed >> 16);
 }
 
-uint16_t gfx_mix(uint16_t from, uint16_t to, int step, int steps)
-{
-    if (steps <= 0) {
-        return to;
-    }
-    return gfx_blend(to, from, (uint32_t)(step * 255 / steps));
-}
-
 Canvas gfx_canvas(uint16_t *pixels, int width, int top, int height)
 {
     Canvas canvas = {pixels, width, top, height, {0, 0, 0, 0}};
@@ -85,23 +77,6 @@ void gfx_fill(Canvas *canvas, Rect rect, uint16_t color)
 {
     Span span = clip_span(canvas, rect);
     for (int y = span.y0; y < span.y1; y++) {
-        uint16_t *row = pixel_at(canvas, 0, y);
-        for (int x = span.x0; x < span.x1; x++) {
-            row[x] = color;
-        }
-    }
-}
-
-static uint16_t gradient_at(Rect rect, int y, uint16_t top, uint16_t bottom)
-{
-    return gfx_mix(top, bottom, y - rect.y, rect.h > 1 ? rect.h - 1 : 1);
-}
-
-void gfx_gradient(Canvas *canvas, Rect rect, uint16_t top, uint16_t bottom)
-{
-    Span span = clip_span(canvas, rect);
-    for (int y = span.y0; y < span.y1; y++) {
-        uint16_t color = gradient_at(rect, y, top, bottom);
         uint16_t *row = pixel_at(canvas, 0, y);
         for (int x = span.x0; x < span.x1; x++) {
             row[x] = color;
@@ -164,12 +139,11 @@ static void paint_coverage(uint16_t *pixel, uint16_t color, int coverage)
     }
 }
 
-void gfx_round_gradient(Canvas *canvas, Rect rect, int radius, uint16_t top, uint16_t bottom)
+void gfx_round_rect(Canvas *canvas, Rect rect, int radius, uint16_t color)
 {
     radius = clamp_radius(rect, radius);
     Span span = clip_span(canvas, rect);
     for (int y = span.y0; y < span.y1; y++) {
-        uint16_t color = gradient_at(rect, y, top, bottom);
         uint16_t *row = pixel_at(canvas, 0, y);
         bool straight = y >= rect.y + radius && y < rect.y + rect.h - radius;
         for (int x = span.x0; x < span.x1; x++) {
@@ -180,11 +154,6 @@ void gfx_round_gradient(Canvas *canvas, Rect rect, int radius, uint16_t top, uin
             }
         }
     }
-}
-
-void gfx_round_rect(Canvas *canvas, Rect rect, int radius, uint16_t color)
-{
-    gfx_round_gradient(canvas, rect, radius, color, color);
 }
 
 void gfx_round_frame(Canvas *canvas, Rect rect, int radius, int thickness, uint16_t color)

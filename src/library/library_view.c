@@ -9,7 +9,6 @@
 
 enum {
     PALETTE_SIZE = 6,
-    DARKEN_ALPHA = 70,
     TITLE_CACHE = 12,
     TITLE_BYTES = 128,
     MAX_TITLE_BUFFER = 1 << 18
@@ -208,13 +207,11 @@ int library_album_count(void)
 Album library_album(int index)
 {
     const IndexAlbum *source = &data.albums[index];
-    uint16_t top = source->original;
     return (Album){index_text(&data, source->title),
                    source->artist,
                    source->genre,
                    source->year,
-                   top,
-                   gfx_blend(top, RGB565(0, 0, 0), DARKEN_ALPHA),
+                   source->original,
                    source->first_track,
                    source->track_count};
 }

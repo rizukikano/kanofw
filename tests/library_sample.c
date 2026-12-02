@@ -13,14 +13,14 @@ static const uint16_t GENRE_COLORS[] = {
 };
 
 static const Album ALBUMS[] = {
-    {"Midnight Circuit", 0, 3, 2023, RGB565(0x5B, 0x2C, 0x9E), RGB565(0x0E, 0x1A, 0x4D), 0, 6},
-    {"Paper Lanterns", 1, 0, 2021, RGB565(0xF2, 0x8C, 0x5A), RGB565(0x8E, 0x2B, 0x52), 6, 5},
-    {"\xE5\xA4\x9C\xE3\x81\xAB\xE9\xA7\x86\xE3\x81\x91\xE3\x82\x8B", 2, 1, 2019, RGB565(0x2E, 0x6E, 0x8E), RGB565(0x12, 0x26, 0x33), 11, 6},
-    {"Blue Hour Sessions", 3, 2, 2018, RGB565(0x1F, 0x4E, 0x9C), RGB565(0x0B, 0x13, 0x2B), 17, 5},
-    {"Concrete Gardens", 4, 4, 2022, RGB565(0x7C, 0x9A, 0x3D), RGB565(0x24, 0x33, 0x14), 22, 6},
-    {"Nocturnes for Rain", 5, 5, 2020, RGB565(0x6D, 0x5D, 0x8C), RGB565(0x1D, 0x18, 0x2B), 28, 5},
-    {"Golden Static", 0, 3, 2020, RGB565(0xE0, 0xA8, 0x2E), RGB565(0x6B, 0x2E, 0x0F), 33, 5},
-    {"Wildflower Avenue", 1, 0, 2024, RGB565(0xE5, 0x6B, 0x8E), RGB565(0x3D, 0x7A, 0x6A), 38, 6},
+    {"Midnight Circuit", 0, 3, 2023, RGB565(0x5B, 0x2C, 0x9E), 0, 6},
+    {"Paper Lanterns", 1, 0, 2021, RGB565(0xF2, 0x8C, 0x5A), 6, 5},
+    {"\xE5\xA4\x9C\xE3\x81\xAB\xE9\xA7\x86\xE3\x81\x91\xE3\x82\x8B", 2, 1, 2019, RGB565(0x2E, 0x6E, 0x8E), 11, 6},
+    {"Blue Hour Sessions", 3, 2, 2018, RGB565(0x1F, 0x4E, 0x9C), 17, 5},
+    {"Concrete Gardens", 4, 4, 2022, RGB565(0x7C, 0x9A, 0x3D), 22, 6},
+    {"Nocturnes for Rain", 5, 5, 2020, RGB565(0x6D, 0x5D, 0x8C), 28, 5},
+    {"Golden Static", 0, 3, 2020, RGB565(0xE0, 0xA8, 0x2E), 33, 5},
+    {"Wildflower Avenue", 1, 0, 2024, RGB565(0xE5, 0x6B, 0x8E), 38, 6},
 };
 
 typedef struct SampleTrack {

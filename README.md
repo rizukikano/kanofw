@@ -24,7 +24,7 @@ Album art comes from the picture embedded in an album's first track. If that is 
 
 | Input | Action |
 |---|---|
-| Scroll wheel | Move focus. In Library → Albums or Artists, a fast spin (10 clicks at 12 per second or more) jumps letter by letter and shows the letter; pause to return to single steps |
+| Scroll wheel | Move focus, one row per two wheel steps. Settings → **Wheel speed** changes that: Normal (two steps), Slow (three) or Fast (every step). In Library → Albums or Artists, a fast spin (10 rows at 12 per second or more) jumps letter by letter and shows the letter; pause to return to single steps |
 | OK tap | Select |
 | OK double press | Back; on a top-level tab, jump to the bottom bar (and back) |
 | OK hold | Open or close Now Playing. On a song row other than the playing one, while music is queued: play that song next; hold again to move it to the end of the queue |
@@ -34,7 +34,7 @@ Album art comes from the picture embedded in an album's first track. If that is 
 
 Two rows in Settings change the keys. **OK double press**: Back (the default) or Now Playing, which
 swaps the double press and the hold. **Hold volume keys**: Volume (the default; holding repeats the
-step) or Skip song, where holding VOL+ for 0.4 s plays the next song, holding VOL- the previous one,
+step) or Skip song, where holding VOL+ for 0.4 s plays the previous song, holding VOL- the next one,
 and a short press changes the volume when the key is released. Skipping also works with the screen
 off or locked.
 

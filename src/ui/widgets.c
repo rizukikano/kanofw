@@ -76,14 +76,14 @@ void ui_cover(Canvas *canvas, Rect rect, int radius, int album)
         gfx_image_round(canvas, rect, radius, cover.pixels, cover.side);
         return;
     }
-    gfx_round_gradient(canvas, rect, radius, info->cover_top, info->cover_bottom);
+    gfx_round_rect(canvas, rect, radius, info->color);
     const Font *font = rect.w >= 90 ? &FONT_DISPLAY : rect.w >= 40 ? &FONT_TITLE : NULL;
     if (font == NULL) {
         return;
     }
     char initial[5];
     initial[first_character(info->title, initial)] = '\0';
-    uint16_t ink = gfx_blend(COLOR_TEXT, info->cover_bottom, 150);
+    uint16_t ink = gfx_blend(COLOR_TEXT, info->color, 150);
     int inset = rect.w / 10;
     gfx_text(canvas, font, rect.x + inset, rect.y + rect.h - inset - font->line_height, initial,
              ink, 0);
@@ -121,7 +121,7 @@ void ui_avatar(Canvas *canvas, int center_x, int center_y, int radius, int artis
     const Album album_value = library_album(first_album_of(artist));
     const Album *album = &album_value;
     Rect rect = {center_x - radius, center_y - radius, radius * 2, radius * 2};
-    gfx_round_gradient(canvas, rect, radius, album->cover_top, album->cover_bottom);
+    gfx_round_rect(canvas, rect, radius, album->color);
     char letters[9];
     initials(library_artist(artist), letters);
     const Font *font = radius >= 30 ? &FONT_DISPLAY : &FONT_TITLE;

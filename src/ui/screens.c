@@ -770,6 +770,10 @@ static void build_settings(Ui *ui)
     wireless_row(ui, y, SETTING_HOLD_SKIPS, "Hold volume keys",
                  ui->app->hold_skips ? "Skip song" : "Volume", COLOR_TEXT);
     y += WIRELESS_ROW + 6;
+    static const char *const WHEEL_NAMES[WHEEL_SPEEDS] = {"Normal", "Slow", "Fast"};
+    wireless_row(ui, y, SETTING_WHEEL_SPEED, "Wheel speed", WHEEL_NAMES[ui->app->wheel_speed],
+                 COLOR_TEXT);
+    y += WIRELESS_ROW + 6;
     wireless_row(ui, y, SETTING_START_SCREEN, "Open on", START_NAMES[ui->app->start_screen],
                  COLOR_TEXT);
     y += WIRELESS_ROW + 6;

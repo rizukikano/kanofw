@@ -387,6 +387,7 @@ static bool open_output(uint32_t rate)
     if (dac_start(rate) != DAC_OK) {
         return false;
     }
+    dac_set_gain(high_gain);
     output_up = true;
     output_rate = rate;
     pcm_ring_init(&ring, ring_storage, RING_FRAMES);
@@ -399,7 +400,6 @@ static bool open_output(uint32_t rate)
     i2s_start_dma();
     i2s_take_underrun();
     dac_output_on();
-    dac_set_gain(high_gain);
     applied_volume = DAC_MUTED;
     return true;
 }

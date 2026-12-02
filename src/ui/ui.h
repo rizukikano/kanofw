@@ -90,6 +90,7 @@ typedef enum Setting {
     SETTING_GAIN,
     SETTING_SWAP_OK,
     SETTING_HOLD_SKIPS,
+    SETTING_WHEEL_SPEED,
     SETTING_BT_DEVICE = 100,
     SETTING_EQ_BAND = 200
 } Setting;

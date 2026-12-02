@@ -196,7 +196,8 @@ static void track_power(bool down, uint32_t now)
 static void push_volume_key(VolumeKey key, int direction)
 {
     if (key != VOLUME_KEY_NONE) {
-        push_event(key == VOLUME_KEY_SKIP ? APP_KEY_SKIP : APP_KEY_VOLUME, direction);
+        bool skip = key == VOLUME_KEY_SKIP;
+        push_event(skip ? APP_KEY_SKIP : APP_KEY_VOLUME, skip ? -direction : direction);
     }
 }
 
@@ -236,12 +237,15 @@ static void load_covers_when_idle(void)
 
 static void deliver_events(void)
 {
-    if (screen_off) {
-        wheel_steps = 0;
-    }
-    if (wheel_steps != 0) {
-        app_key(&app, APP_KEY_WHEEL, wheel_steps);
-        wheel_steps = 0;
+    static const uint8_t WHEEL_DIVIDER[WHEEL_SPEEDS] = {2, 3, 1};
+    static int wheel_rest;
+    wheel_rest = screen_off ? 0 : wheel_rest + wheel_steps;
+    wheel_steps = 0;
+    int divider = app.locked ? 1 : WHEEL_DIVIDER[app.wheel_speed];
+    int rows = wheel_rest / divider;
+    wheel_rest -= rows * divider;
+    if (rows != 0) {
+        app_key(&app, APP_KEY_WHEEL, rows);
     }
     for (int index = 0; index < event_count; index++) {
         app_key(&app, events[index].key, events[index].amount);

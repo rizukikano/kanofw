@@ -18,7 +18,8 @@ enum {
     APP_MAX_TRACKS = 8192,
     APP_MAX_ALBUMS = 1024,
     APP_VOLUME_MAX = 30,
-    APP_TOAST_LENGTH = 48
+    APP_TOAST_LENGTH = 48,
+    WHEEL_SPEEDS = 3
 };
 
 typedef enum AppUsb {
@@ -127,6 +128,7 @@ typedef struct App {
     uint8_t high_gain;
     bool swap_ok;
     bool hold_skips;
+    uint8_t wheel_speed;
     uint32_t sleep_deadline;
     int8_t unlock_steps;
     bool letter_mode;

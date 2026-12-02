@@ -54,8 +54,6 @@ static void draw_playing(App *app, Canvas *canvas)
 {
     const Track track = library_track(app_current_track(app));
     const Album album = library_album(track.album);
-    gfx_gradient(canvas, (Rect){0, 0, SCREEN_W, SCREEN_H}, gfx_blend(album.cover_top, COLOR_BG, 120),
-                 COLOR_BG);
     ui_cover(canvas, (Rect){ART_X, ART_Y, ART, ART}, 8, track.album);
     gfx_text_centered(canvas, &FONT_HEADING, SCREEN_W / 2, TITLE_Y,
                       library_track_title(app_current_track(app)), COLOR_TEXT, TEXT_W);
