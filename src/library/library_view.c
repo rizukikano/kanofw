@@ -229,7 +229,9 @@ uint32_t library_track_id(int index)
 Track library_track(int index)
 {
     const IndexTrack *source = &data.tracks[index];
-    return (Track){source->album, source->number, source->seconds};
+    uint32_t kbps = source->seconds != 0 ? source->size / 125u / source->seconds : 0;
+    return (Track){source->album, source->number, source->seconds, (uint8_t)(source->format + 1),
+                   (uint16_t)(kbps < 0xFFFF ? kbps : 0xFFFF)};
 }
 
 int library_playlist_count(void)

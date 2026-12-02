@@ -41,7 +41,6 @@ typedef enum ItemKind {
     ITEM_ARTIST,
     ITEM_TRACK,
     ITEM_GENRE,
-    ITEM_CONTROL,
     ITEM_SETTING,
     ITEM_PLAYLIST
 } ItemKind;
@@ -50,7 +49,11 @@ typedef enum Action {
     ACTION_SHUFFLE_ALL,
     ACTION_SHUFFLE_VIEW,
     ACTION_LIKE_ALBUM,
-    ACTION_NEXT_CATEGORY
+    ACTION_NEXT_CATEGORY,
+    ACTION_TOGGLE_LIKE,
+    ACTION_TOGGLE_SHUFFLE,
+    ACTION_CYCLE_REPEAT,
+    ACTION_OPEN_QUEUE
 } Action;
 
 typedef enum Setting {
@@ -78,8 +81,6 @@ typedef enum Setting {
     SETTING_STOPWATCH_RESET,
     SETTING_REPLAY_GAIN,
     SETTING_GAIN,
-    SETTING_SWAP_OK,
-    SETTING_HOLD_SKIPS,
     SETTING_WHEEL_SPEED,
     SETTING_BT_DEVICE = 100,
     SETTING_EQ_BAND = 200
@@ -87,14 +88,11 @@ typedef enum Setting {
 
 typedef enum Control {
     CONTROL_LIKE,
-    CONTROL_PROGRESS,
     CONTROL_SHUFFLE,
     CONTROL_PREVIOUS,
     CONTROL_PLAY,
     CONTROL_NEXT,
-    CONTROL_REPEAT,
-    CONTROL_QUEUE,
-    CONTROL_COUNT
+    CONTROL_REPEAT
 } Control;
 
 typedef struct ItemRect {

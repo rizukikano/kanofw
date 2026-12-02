@@ -19,6 +19,7 @@ typedef struct AudioStats {
 } AudioStats;
 
 void audio_stats(AudioStats *stats);
+void audio_output(uint32_t *rate, uint32_t *bits);
 bool audio_play_track(int track, uint32_t start_ms);
 void audio_set_paused(bool paused);
 void audio_seek_ms(uint32_t position_ms);

@@ -71,8 +71,10 @@ static void push_gesture(Gesture gesture)
 {
     if (gesture == GESTURE_TAP) {
         push_event(APP_KEY_SELECT, 0);
-    } else if (gesture == GESTURE_DOUBLE || gesture == GESTURE_HOLD) {
-        push_event((gesture == GESTURE_DOUBLE) != app.swap_ok ? APP_KEY_BACK : APP_KEY_HOLD, 0);
+    } else if (gesture == GESTURE_DOUBLE) {
+        push_event(APP_KEY_BACK, 0);
+    } else if (gesture == GESTURE_HOLD) {
+        push_event(APP_KEY_HOLD, 0);
     }
 }
 
@@ -196,8 +198,7 @@ static void track_power(bool down, uint32_t now)
 static void push_volume_key(VolumeKey key, int direction)
 {
     if (key != VOLUME_KEY_NONE) {
-        bool skip = key == VOLUME_KEY_SKIP;
-        push_event(skip ? APP_KEY_SKIP : APP_KEY_VOLUME, skip ? -direction : direction);
+        push_event(key == VOLUME_KEY_HELD ? APP_KEY_SEEK : APP_KEY_VOLUME, direction);
     }
 }
 
@@ -207,8 +208,9 @@ static void poll_input(void)
     Keys keys = keys_poll();
     wheel_steps += keys_take_wheel_steps();
     push_gesture(button_gesture_update(&ok_button, keys.ok, now));
-    push_volume_key(volume_key_update(&volume_up, keys.volume_up, now, app.hold_skips), 1);
-    push_volume_key(volume_key_update(&volume_down, keys.volume_down, now, app.hold_skips), -1);
+    bool player_keys = !screen_off && app_player_keys(&app);
+    push_volume_key(volume_key_update(&volume_up, keys.volume_up, now, player_keys), 1);
+    push_volume_key(volume_key_update(&volume_down, keys.volume_down, now, player_keys), -1);
     track_power(keys.power, now);
     power_service();
     wireless_service();

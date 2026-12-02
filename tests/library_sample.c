@@ -121,7 +121,9 @@ int library_track_count(void)
 
 Track library_track(int index)
 {
-    return (Track){TRACKS[index].album, TRACKS[index].number, TRACKS[index].seconds};
+    bool lossy = TRACKS[index].album % 2 == 1;
+    return (Track){TRACKS[index].album, TRACKS[index].number, TRACKS[index].seconds,
+                   (uint8_t)(lossy ? 2 : 1), (uint16_t)(lossy ? 256 : 910)};
 }
 
 const char *library_track_title(int index)

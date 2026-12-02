@@ -247,6 +247,25 @@ static void build_tracks(Ui *ui)
     bottom_padding(ui, track_rows(ui, y, &list, false));
 }
 
+static void build_player_menu(Ui *ui)
+{
+    const App *app = ui->app;
+    const Queue *queue = &app->player.queue;
+    static const char *const REPEATS[] = {"Repeat: off", "Repeat: all", "Repeat: one"};
+    int y = action_row(ui, 0, ACTION_TOGGLE_LIKE,
+                       app_is_liked(app, app_current_track(app)) ? "Remove from favorites"
+                                                                 : "Add to favorites");
+    y = action_row(ui, y, ACTION_TOGGLE_SHUFFLE, queue->shuffle ? "Shuffle: on" : "Shuffle: off");
+    y = action_row(ui, y, ACTION_CYCLE_REPEAT, REPEATS[queue->repeat]);
+    y = action_row(ui, y, ACTION_OPEN_QUEUE, "Up next");
+    y += 8;
+    ui_section(ui, y, library_album(ui->view->arg).title);
+    y += SECTION_GAP;
+    TrackList list;
+    app_view_tracks(ui->app, ui->view, &list);
+    bottom_padding(ui, track_rows(ui, y, &list, true));
+}
+
 static void brightness_row(Ui *ui, int y)
 {
     Rect screen;
@@ -608,12 +627,6 @@ static void build_settings(Ui *ui)
     wireless_row(ui, y, SETTING_GAIN, "Headphone gain", ui->app->high_gain ? "High" : "Low",
                  ui->app->high_gain ? COLOR_TEXT : COLOR_TEXT_2);
     y += WIRELESS_ROW + 6;
-    wireless_row(ui, y, SETTING_SWAP_OK, "OK double press",
-                 ui->app->swap_ok ? "Now Playing" : "Back", COLOR_TEXT);
-    y += WIRELESS_ROW + 6;
-    wireless_row(ui, y, SETTING_HOLD_SKIPS, "Hold volume keys",
-                 ui->app->hold_skips ? "Skip song" : "Volume", COLOR_TEXT);
-    y += WIRELESS_ROW + 6;
     static const char *const WHEEL_NAMES[WHEEL_SPEEDS] = {"Normal", "Slow", "Fast"};
     wireless_row(ui, y, SETTING_WHEEL_SPEED, "Wheel speed", WHEEL_NAMES[ui->app->wheel_speed],
                  COLOR_TEXT);
@@ -697,6 +710,9 @@ void screen_build(Ui *ui)
         break;
     case VIEW_DIAGNOSTICS:
         build_diagnostics(ui);
+        break;
+    case VIEW_PLAYER_MENU:
+        build_player_menu(ui);
         break;
     default:
         break;

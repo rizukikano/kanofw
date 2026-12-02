@@ -75,6 +75,8 @@ static bool track_matches(const App *app, const View *view, int track)
         return library_track(track).album == view->arg;
     case VIEW_ARTIST:
         return album->artist == view->arg;
+    case VIEW_PLAYER_MENU:
+        return library_track(track).album == view->arg;
     case VIEW_TRACKS:
         switch (view->arg & 0xF) {
         case SOURCE_LIKED:
@@ -158,6 +160,8 @@ const char *app_view_title(const App *app, const View *view)
         return "Equalizer";
     case VIEW_DIAGNOSTICS:
         return "Diagnostics";
+    case VIEW_PLAYER_MENU:
+        return "Now playing";
     case VIEW_TRACKS:
         switch (view->arg & 0xF) {
         case SOURCE_LIKED:
@@ -268,9 +272,6 @@ static void push_view(App *app, ViewKind kind, int arg)
         app->depth = APP_VIEW_DEPTH - 1;
     }
     reset_view(&app->views[app->depth++], kind, arg);
-    if (kind == VIEW_PLAYER) {
-        app_view(app)->focus = CONTROL_PLAY;
-    }
     app->nav_focused = false;
     follow_focus(app);
 }
@@ -280,7 +281,6 @@ static void pop_view(App *app)
     if (app->depth > 1) {
         app->depth--;
     }
-    app->scrubbing = false;
     app->adjusting = false;
     app->eq_field = 0;
     follow_focus(app);
@@ -358,6 +358,9 @@ static const char *source_name(App *app, const View *view)
     if (view->kind == VIEW_HOME) {
         return app_category_name(app->home_category);
     }
+    if (view->kind == VIEW_PLAYER_MENU) {
+        return library_album(view->arg).title;
+    }
     return app_view_title(app, view);
 }
 
@@ -412,6 +415,8 @@ static void toggle_like(App *app, int track)
     show_toast(app, app_is_liked(app, track) ? "Added to Liked songs" : "Removed from Liked songs");
 }
 
+static void do_control(App *app, Control control);
+
 static void do_action(App *app, Action action)
 {
     switch (action) {
@@ -423,6 +428,18 @@ static void do_action(App *app, Action action)
         break;
     case ACTION_LIKE_ALBUM:
         toggle_album_like(app, app_view(app)->arg);
+        break;
+    case ACTION_TOGGLE_LIKE:
+        do_control(app, CONTROL_LIKE);
+        break;
+    case ACTION_TOGGLE_SHUFFLE:
+        do_control(app, CONTROL_SHUFFLE);
+        break;
+    case ACTION_CYCLE_REPEAT:
+        do_control(app, CONTROL_REPEAT);
+        break;
+    case ACTION_OPEN_QUEUE:
+        push_view(app, VIEW_TRACKS, SOURCE_QUEUE);
         break;
     case ACTION_NEXT_CATEGORY:
         app->home_category = (app->home_category + 1) % HOME_CATEGORIES;
@@ -474,9 +491,6 @@ static void do_control(App *app, Control control)
     case CONTROL_LIKE:
         toggle_like(app, app_current_track(app));
         break;
-    case CONTROL_PROGRESS:
-        app->scrubbing = !app->scrubbing;
-        break;
     case CONTROL_SHUFFLE:
         queue_set_shuffle(&player->queue, !player->queue.shuffle);
         app->save_wanted = true;
@@ -501,11 +515,6 @@ static void do_control(App *app, Control control)
         queue_cycle_repeat(&player->queue);
         app->save_wanted = true;
         show_toast(app, repeat_label(player->queue.repeat));
-        break;
-    case CONTROL_QUEUE:
-        push_view(app, VIEW_TRACKS, SOURCE_QUEUE);
-        break;
-    default:
         break;
     }
 }
@@ -668,9 +677,6 @@ static void activate(App *app, const Item *item)
             play_view(app, item->value, false);
         }
         break;
-    case ITEM_CONTROL:
-        do_control(app, (Control)item->value);
-        break;
     case ITEM_SETTING:
         if (item->value >= SETTING_BT_DEVICE && item->value < SETTING_EQ_BAND) {
             wireless_choose(item->value - SETTING_BT_DEVICE);
@@ -714,12 +720,6 @@ static void activate(App *app, const Item *item)
         } else if (item->value == SETTING_REPLAY_GAIN) {
             app->replay_mode = (uint8_t)((app->replay_mode + 1) % REPLAY_MODES);
             audio_set_replay_mode(app->replay_mode);
-            app->save_wanted = true;
-        } else if (item->value == SETTING_SWAP_OK) {
-            app->swap_ok = !app->swap_ok;
-            app->save_wanted = true;
-        } else if (item->value == SETTING_HOLD_SKIPS) {
-            app->hold_skips = !app->hold_skips;
             app->save_wanted = true;
         } else if (item->value == SETTING_WHEEL_SPEED) {
             app->wheel_speed = (uint8_t)((app->wheel_speed + 1) % WHEEL_SPEEDS);
@@ -775,8 +775,8 @@ static void on_select(App *app)
         finish_pick(app, true);
         return;
     }
-    if (app->scrubbing) {
-        app->scrubbing = false;
+    if (app_view(app)->kind == VIEW_PLAYER) {
+        do_control(app, CONTROL_PLAY);
         return;
     }
     if (app->nav_focused) {
@@ -793,8 +793,8 @@ static void on_back(App *app)
 {
     if (app->picking) {
         finish_pick(app, false);
-    } else if (app->scrubbing) {
-        app->scrubbing = false;
+    } else if (app_view(app)->kind == VIEW_PLAYER) {
+        push_view(app, VIEW_PLAYER_MENU, library_track(app_current_track(app)).album);
     } else if (app->eq_field != 0) {
         app->eq_field = 0;
     } else if (app->adjusting) {
@@ -843,7 +843,7 @@ static void on_hold(App *app)
             return;
         }
     }
-    if (app_view(app)->kind == VIEW_PLAYER) {
+    if (app_view(app)->kind == VIEW_PLAYER || app_view(app)->kind == VIEW_PLAYER_MENU) {
         pop_view(app);
     } else if (app_has_player(app)) {
         push_view(app, VIEW_PLAYER, 0);
@@ -1002,10 +1002,18 @@ static bool spinning_fast(App *app, int steps)
     return app->fast_spin;
 }
 
+static void change_volume(App *app, int amount)
+{
+    app->player.volume = (uint8_t)clamp(app->player.volume + amount, 0, APP_VOLUME_MAX);
+    audio_set_volume(app->player.volume);
+    app->save_wanted = true;
+    app->volume_until = app->now + VOLUME_SHOW_MS;
+}
+
 static void on_wheel(App *app, int steps)
 {
-    if (app->scrubbing) {
-        seek(app, steps);
+    if (app_view(app)->kind == VIEW_PLAYER) {
+        change_volume(app, steps);
         return;
     }
     if (app->eq_field != 0) {
@@ -1040,7 +1048,6 @@ void app_lock(App *app)
 {
     app->locked = true;
     app->unlock_steps = 0;
-    app->scrubbing = false;
     app->adjusting = false;
     app->eq_field = 0;
     app->dirty = true;
@@ -1064,7 +1071,7 @@ static void scroll_to_unlock(App *app, int steps)
 
 static bool locked_key(App *app, AppKey key, int amount)
 {
-    if (!app->locked || key == APP_KEY_VOLUME || key == APP_KEY_SKIP) {
+    if (!app->locked || key == APP_KEY_VOLUME) {
         return false;
     }
     if (key == APP_KEY_WHEEL) {
@@ -1096,16 +1103,17 @@ void app_key(App *app, AppKey key, int amount)
     case APP_KEY_HOLD:
         on_hold(app);
         break;
-    case APP_KEY_SKIP:
+    case APP_KEY_SEEK:
         if (app_has_player(app)) {
-            do_control(app, amount > 0 ? CONTROL_NEXT : CONTROL_PREVIOUS);
+            seek(app, -amount);
         }
         break;
     case APP_KEY_VOLUME:
-        app->player.volume = (uint8_t)clamp(app->player.volume + amount, 0, APP_VOLUME_MAX);
-        audio_set_volume(app->player.volume);
-        app->save_wanted = true;
-        app->volume_until = app->now + VOLUME_SHOW_MS;
+        if (app_player_keys(app)) {
+            do_control(app, amount > 0 ? CONTROL_PREVIOUS : CONTROL_NEXT);
+        } else {
+            change_volume(app, amount);
+        }
         break;
     }
     app->dirty = true;
@@ -1127,6 +1135,11 @@ void app_init(App *app, uint32_t now_ms)
     app->now = now_ms;
     app->shown_second = UINT32_MAX;
     app->dirty = true;
+}
+
+bool app_player_keys(const App *app)
+{
+    return !app->locked && app_has_player(app) && app->views[app->depth - 1].kind == VIEW_PLAYER;
 }
 
 int app_take_usb_request(App *app)
@@ -1180,7 +1193,7 @@ void app_export(const App *app, SavedImage *image)
     image->start_screen = app->start_screen;
     image->replay_mode = app->replay_mode;
     image->high_gain = app->high_gain;
-    image->buttons = (uint8_t)(app->swap_ok | app->hold_skips << 1 | app->wheel_speed << 2);
+    image->buttons = (uint8_t)(app->wheel_speed << 2);
     image->screen_timeout = app->screen_timeout;
     image->auto_off = app->auto_off;
     image->pause_on_unplug = app->pause_on_unplug ? 1 : 0;
@@ -1264,8 +1277,6 @@ void app_import(App *app, const SavedImage *image)
         app->replay_mode = image->replay_mode < REPLAY_MODES ? image->replay_mode : 0;
         audio_set_replay_mode(app->replay_mode);
         app->high_gain = image->high_gain == 1;
-        app->swap_ok = (image->buttons & 1) != 0;
-        app->hold_skips = (image->buttons & 2) != 0;
         app->wheel_speed = (uint8_t)((image->buttons >> 2 & 3) % WHEEL_SPEEDS);
         audio_set_high_gain(app->high_gain);
     }

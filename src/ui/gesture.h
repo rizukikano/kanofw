@@ -44,9 +44,9 @@ typedef struct RepeatButton {
 typedef enum VolumeKey {
     VOLUME_KEY_NONE,
     VOLUME_KEY_STEP,
-    VOLUME_KEY_SKIP
+    VOLUME_KEY_HELD
 } VolumeKey;
 
 Gesture button_gesture_update(ButtonGesture *button, bool raw_down, uint32_t now_ms);
 int repeat_button_update(RepeatButton *button, bool raw_down, uint32_t now_ms);
-VolumeKey volume_key_update(RepeatButton *button, bool raw_down, uint32_t now_ms, bool hold_skips);
+VolumeKey volume_key_update(RepeatButton *button, bool raw_down, uint32_t now_ms, bool player_keys);

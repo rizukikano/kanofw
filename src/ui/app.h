@@ -35,7 +35,7 @@ typedef enum AppKey {
     APP_KEY_BACK,
     APP_KEY_HOLD,
     APP_KEY_VOLUME,
-    APP_KEY_SKIP
+    APP_KEY_SEEK
 } AppKey;
 
 typedef enum ViewKind {
@@ -49,6 +49,7 @@ typedef enum ViewKind {
     VIEW_BLUETOOTH,
     VIEW_EQ,
     VIEW_DIAGNOSTICS,
+    VIEW_PLAYER_MENU,
     VIEW_PLAYER
 } ViewKind;
 
@@ -95,7 +96,6 @@ typedef struct App {
     bool nav_focused;
     int nav_focus;
     int home_category;
-    bool scrubbing;
     bool adjusting;
     uint8_t brightness;
     EqSettings eq;
@@ -135,8 +135,6 @@ typedef struct App {
     const char *gap_worst_region;
     uint8_t replay_mode;
     uint8_t high_gain;
-    bool swap_ok;
-    bool hold_skips;
     uint8_t wheel_speed;
     uint32_t sleep_deadline;
     int8_t unlock_steps;
@@ -159,6 +157,7 @@ void app_frame_done(App *app);
 bool app_take_save_request(App *app);
 void app_notify(App *app, const char *text);
 int app_take_usb_request(App *app);
+bool app_player_keys(const App *app);
 bool app_take_power_off(App *app);
 void app_set_playing(App *app, bool playing);
 void app_lock(App *app);

@@ -25,18 +25,21 @@ Album art comes from the picture embedded in an album's first track. If that is 
 | Input | Action |
 |---|---|
 | Scroll wheel | Move focus, one row per two wheel steps. Settings → **Wheel speed** changes that: Normal (two steps), Slow (three) or Fast (every step). A fast spin (10 rows at 12 per second or more) moves a page (6 rows) per step in every list; pause to return to single steps |
-| OK tap | Select |
-| OK double press | Back. On Home, first back to the category pill; on a top-level tab, jump to the bottom bar (and back) |
+| OK tap | Select. In Now Playing: play / pause |
+| OK double press | Back. On Home, first back to the category pill; on a top-level tab, jump to the bottom bar (and back). In Now Playing: open the menu |
 | OK hold | On the Home category pill with Albums or Artists shown: open the letter picker (the wheel picks a first letter, OK jumps to it, a double press cancels). Elsewhere: open or close Now Playing. On a song row other than the playing one, while music is queued: play that song next; hold again to move it to the end of the queue |
-| VOL+ / VOL- | Volume (shown as an overlay) |
+| VOL+ / VOL- | Volume (shown as an overlay). In Now Playing: VOL+ previous song, VOL- next song; hold VOL+ to rewind, hold VOL- to fast-forward |
 | Power tap | Screen off / on |
 | Power hold 1.5 s | Power off |
 
-Two rows in Settings change the keys. **OK double press**: Back (the default) or Now Playing, which
-swaps the double press and the hold. **Hold volume keys**: Volume (the default; holding repeats the
-step) or Skip song, where holding VOL+ for 0.4 s plays the previous song, holding VOL- the next one,
-and a short press changes the volume when the key is released. Skipping also works with the screen
-off or locked.
+In Now Playing the wheel changes the volume. The screen shows the album and the format (for example
+"FLAC 24/96" or "MP3 256k") at the top, the cover, title and artist, shuffle / repeat / favourite
+state and the volume, the position and length ("0:21 / 3:34", plus "Paused"), and the next song at
+the bottom. Nothing on it is selectable: every action is on a key. The menu (OK double press) has Add
+to favorites, Shuffle, Repeat, Up next, and the album's songs.
+
+The lock screen shows the lock, the volume and the battery at the top, the cover, "title • artist"
+and "Scroll to unlock".
 
 At power-on the name "kanofw" fades in for about 0.7 s before the library loads.
 

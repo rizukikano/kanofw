@@ -17,6 +17,8 @@ typedef struct Track {
     uint16_t album;
     uint8_t number;
     uint16_t seconds;
+    uint8_t format;
+    uint16_t kbps;
 } Track;
 
 typedef struct Cover {

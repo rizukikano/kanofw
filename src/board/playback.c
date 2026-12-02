@@ -744,6 +744,12 @@ void playback_timing(uint32_t *gap_ms, const char **region, uint32_t *decode_per
     worst_gap_ms = 0;
 }
 
+void audio_output(uint32_t *rate, uint32_t *bits)
+{
+    *rate = output_up ? output_rate : 0;
+    *bits = track_bits;
+}
+
 void audio_stats(AudioStats *stats)
 {
     playback_dropouts(&stats->buffer_dropouts, &stats->fifo_dropouts);
