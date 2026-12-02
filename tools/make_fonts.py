@@ -1,6 +1,6 @@
 """Generate src/ui/fonts.c and src/ui/fonts.h from the TTFs in assets/fonts.
 
-Roboto (Apache-2.0) for text, Material Icons (Apache-2.0) for icons. Coverage is
+Inter (OFL-1.1) for text, Material Icons (Apache-2.0) for icons. Coverage is
 stored as 4-bit alpha, two pixels per byte, high nibble first, one glyph per byte run.
 
     python tools/make_fonts.py
@@ -14,12 +14,12 @@ ASSETS = ROOT / "assets" / "fonts"
 OUT = ROOT / "src" / "ui"
 
 FONTS = [
-    ("FONT_SMALL", "Roboto-Regular.ttf", 11),
-    ("FONT_BODY", "Roboto-Regular.ttf", 13),
-    ("FONT_LABEL", "Roboto-Medium.ttf", 12),
-    ("FONT_TITLE", "Roboto-Medium.ttf", 14),
-    ("FONT_HEADING", "Roboto-Bold.ttf", 18),
-    ("FONT_DISPLAY", "Roboto-Bold.ttf", 22),
+    ("FONT_SMALL", "Inter-Regular.ttf", 11),
+    ("FONT_BODY", "Inter-Regular.ttf", 12),
+    ("FONT_LABEL", "Inter-Medium.ttf", 12),
+    ("FONT_TITLE", "Inter-Medium.ttf", 14),
+    ("FONT_HEADING", "Inter-Bold.ttf", 17),
+    ("FONT_DISPLAY", "Inter-Bold.ttf", 20),
 ]
 EXTRA_CODEPOINTS = [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026]
 CODEPOINTS = list(range(32, 127)) + list(range(160, 256)) + EXTRA_CODEPOINTS
