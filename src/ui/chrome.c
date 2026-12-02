@@ -86,15 +86,30 @@ int chrome_battery(Canvas *canvas)
     return left;
 }
 
-static void status_row(const App *app, Canvas *canvas)
+int chrome_volume(const App *app, Canvas *canvas)
 {
+    char text[4];
+    text_format(text, sizeof text, "%u", (unsigned)app->player.volume);
     int right = chrome_battery(canvas) - 6;
-    gfx_text_right(canvas, &FONT_SMALL, right, 15, app->high_gain ? "Hi" : "Lo",
-                   app->high_gain ? COLOR_ACCENT : COLOR_TEXT_2);
-    if (app_has_player(app)) {
-        right -= gfx_text_width(&FONT_SMALL, app->high_gain ? "Hi" : "Lo") + 20;
+    gfx_text_right(canvas, &FONT_SMALL, right, 15, text, COLOR_TEXT_2);
+    int left = right - gfx_text_width(&FONT_SMALL, text) - 19;
+    gfx_icon(canvas, &ICON_VOLUME_UP_16, left, 14, COLOR_TEXT_2);
+    return left;
+}
+
+static void status_row(const App *app, Canvas *canvas, int limit)
+{
+    int right = chrome_volume(app, canvas) - 4;
+    if (app_has_player(app) && right - 18 >= limit) {
+        right -= 18;
         gfx_icon(canvas, app->player.playing ? &ICON_GRAPHIC_EQ_18 : &ICON_PLAY_ARROW_16, right,
                  13, app->player.playing ? COLOR_ACCENT : COLOR_TEXT_2);
+        right -= 4;
+    }
+    const char *gain = app->high_gain ? "Hi" : "Lo";
+    if (right - gfx_text_width(&FONT_SMALL, gain) >= limit) {
+        gfx_text_right(canvas, &FONT_SMALL, right, 15, gain,
+                       app->high_gain ? COLOR_ACCENT : COLOR_TEXT_2);
     }
 }
 
@@ -109,8 +124,9 @@ void chrome_header(App *app, Canvas *canvas)
         return;
     }
     gfx_fill(canvas, (Rect){0, 0, SCREEN_W, HEADER_H}, COLOR_BG);
-    gfx_text(canvas, &FONT_DISPLAY, MARGIN, 9, app_view_title(app, view), COLOR_TEXT, 0);
-    status_row(app, canvas);
+    const char *title = app_view_title(app, view);
+    gfx_text(canvas, &FONT_DISPLAY, MARGIN, 9, title, COLOR_TEXT, 0);
+    status_row(app, canvas, MARGIN + gfx_text_width(&FONT_DISPLAY, title) + 2);
 }
 
 void chrome_nav(App *app, Canvas *canvas)
@@ -128,16 +144,6 @@ void chrome_nav(App *app, Canvas *canvas)
         gfx_icon_centered(canvas, tab_icon(tab), center_x, NAV_Y + 17, color);
         gfx_text_centered(canvas, &FONT_SMALL, center_x, NAV_Y + 31, TAB_LABELS[tab], color, 0);
     }
-}
-
-void chrome_volume(const App *app, Canvas *canvas)
-{
-    char text[4];
-    text_format(text, sizeof text, "%u", (unsigned)app->player.volume);
-    int right = chrome_battery(canvas) - 6;
-    gfx_text_right(canvas, &FONT_SMALL, right, 15, text, COLOR_TEXT_2);
-    gfx_icon(canvas, &ICON_VOLUME_UP_16, right - gfx_text_width(&FONT_SMALL, text) - 19, 14,
-             COLOR_TEXT_2);
 }
 
 static void volume_overlay(App *app, Canvas *canvas)

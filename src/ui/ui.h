@@ -153,7 +153,7 @@ void chrome_header(App *app, Canvas *canvas);
 void chrome_nav(App *app, Canvas *canvas);
 void chrome_overlays(App *app, Canvas *canvas);
 int chrome_battery(Canvas *canvas);
-void chrome_volume(const App *app, Canvas *canvas);
+int chrome_volume(const App *app, Canvas *canvas);
 void chrome_set_battery_style(int style);
 const char *chrome_battery_style_name(int style);
 void lock_draw(App *app, Canvas *canvas);
