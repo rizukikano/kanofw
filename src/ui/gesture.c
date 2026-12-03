@@ -75,11 +75,13 @@ int repeat_button_update(RepeatButton *button, bool raw_down, uint32_t now_ms)
     return 0;
 }
 
-VolumeKey volume_key_update(RepeatButton *button, bool raw_down, uint32_t now_ms, bool player_keys)
+/* holds: a tap steps on release and a long press reports HOLD_START once, then HELD at the
+   repeat rate. Without holds every press and repeat is a STEP. */
+VolumeKey volume_key_update(RepeatButton *button, bool raw_down, uint32_t now_ms, bool holds)
 {
     bool was_down = button->down;
     int fired = repeat_button_update(button, raw_down, now_ms);
-    if (!player_keys) {
+    if (!holds) {
         return fired != 0 ? VOLUME_KEY_STEP : VOLUME_KEY_NONE;
     }
     if (!button->down) {
@@ -88,8 +90,9 @@ VolumeKey volume_key_update(RepeatButton *button, bool raw_down, uint32_t now_ms
         return tapped ? VOLUME_KEY_STEP : VOLUME_KEY_NONE;
     }
     if (fired != 0 && was_down) {
+        bool first = !button->held;
         button->held = true;
-        return VOLUME_KEY_HELD;
+        return first ? VOLUME_KEY_HOLD_START : VOLUME_KEY_HELD;
     }
     return VOLUME_KEY_NONE;
 }

@@ -36,6 +36,7 @@ typedef enum AppKey {
     APP_KEY_BACK,
     APP_KEY_HOLD,
     APP_KEY_VOLUME,
+    APP_KEY_VOLUME_HOLD,
     APP_KEY_SEEK
 } AppKey;
 
@@ -160,6 +161,7 @@ bool app_take_save_request(App *app);
 void app_notify(App *app, const char *text);
 int app_take_usb_request(App *app);
 bool app_player_keys(const App *app);
+bool app_volume_holds(const App *app);
 bool app_take_power_off(App *app);
 void app_set_playing(App *app, bool playing);
 void app_lock(App *app);

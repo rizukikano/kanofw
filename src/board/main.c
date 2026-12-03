@@ -197,8 +197,15 @@ static void track_power(bool down, uint32_t now)
 
 static void push_volume_key(VolumeKey key, int direction)
 {
+    if (key == VOLUME_KEY_STEP) {
+        push_event(APP_KEY_VOLUME, direction);
+        return;
+    }
+    if (key == VOLUME_KEY_HOLD_START) {
+        push_event(APP_KEY_VOLUME_HOLD, direction);
+    }
     if (key != VOLUME_KEY_NONE) {
-        push_event(key == VOLUME_KEY_HELD ? APP_KEY_SEEK : APP_KEY_VOLUME, direction);
+        push_event(APP_KEY_SEEK, direction);
     }
 }
 
@@ -208,9 +215,9 @@ static void poll_input(void)
     Keys keys = keys_poll();
     wheel_steps += keys_take_wheel_steps();
     push_gesture(button_gesture_update(&ok_button, keys.ok, now));
-    bool player_keys = !screen_off && app_player_keys(&app);
-    push_volume_key(volume_key_update(&volume_up, keys.volume_up, now, player_keys), 1);
-    push_volume_key(volume_key_update(&volume_down, keys.volume_down, now, player_keys), -1);
+    bool holds = !screen_off && app_volume_holds(&app);
+    push_volume_key(volume_key_update(&volume_up, keys.volume_up, now, holds), 1);
+    push_volume_key(volume_key_update(&volume_down, keys.volume_down, now, holds), -1);
     track_power(keys.power, now);
     power_service();
     wireless_service();

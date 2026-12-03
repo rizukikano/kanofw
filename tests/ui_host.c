@@ -88,6 +88,9 @@ static int run(const char *directory, const char *token)
         app_key(&app, APP_KEY_WHEEL, atoi(token + 2));
     } else if (strncmp(token, "vol:", 4) == 0) {
         app_key(&app, APP_KEY_VOLUME, atoi(token + 4));
+    } else if (strncmp(token, "volhold:", 8) == 0) {
+        app_key(&app, APP_KEY_VOLUME_HOLD, atoi(token + 8));
+        app_key(&app, APP_KEY_SEEK, atoi(token + 8));
     } else if (strcmp(token, "lock") == 0) {
         app_lock(&app);
     } else if (strcmp(token, "ok") == 0) {

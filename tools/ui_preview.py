@@ -2,7 +2,8 @@
 
     ..\\toolchains\\.venv\\Scripts\\python.exe tools\\ui_preview.py
 
-Steps: w:N (wheel), ok, back (double press), hold, vol:N, t:MS (wait), shot:NAME.
+Steps: w:N (wheel), ok, back (double press), hold, vol:N, volhold:N (volume key held), t:MS (wait),
+shot:NAME.
 Writes build/preview/<name>.png and build/preview/sheet.png. Fails if strip rendering and
 whole-frame rendering ever differ.
 """
@@ -45,7 +46,8 @@ SCENARIOS = [
     ["back", "w:3", "ok", "w:1", "ok", "ok", "w:2", "ok", "ok", "w:5", "shot:30_equalizer", "ok", "w:-3",
      "shot:31_equalizer_q"],
     ["lock", "shot:32_lock_idle", "w:1", "w:-1", "w:1", "shot:33_lock_progress", "t:3000", "shot:36_lock_reset", "w:6", "w:-6", "w:5", "shot:37_lock_almost", "w:1", "shot:34_unlocked"],
-    ["w:1", "ok", "w:2", "ok", "lock", "t:21000", "shot:46_lock_playing", "ok", "vol:2", "shot:49_lock_paused"],
+    ["w:1", "ok", "w:2", "ok", "lock", "t:21000", "shot:46_lock_playing", "ok", "vol:2", "shot:49_lock_paused",
+     "volhold:-1", "shot:76_lock_next", "volhold:1", "shot:77_lock_previous"],
     ["w:3", "ok", "w:2", "ok", "lock", "shot:35_lock_cjk"],
     ["w:2", "ok", "w:2", "ok", "lock", "t:21000", "shot:75_lock_cover"],
     ["back", "w:3", "ok", "w:12", "ok", "shot:55_diagnostics", "ok", "t:2500", "shot:56_stopwatch_running", "ok", "w:1", "ok", "shot:57_stopwatch_reset"],

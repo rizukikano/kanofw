@@ -1118,6 +1118,8 @@ static bool locked_key(App *app, AppKey key, int amount)
         do_control(app, CONTROL_PLAY);
     } else if (key == APP_KEY_BACK && app_has_player(app)) {
         skip_next(app);
+    } else if (key == APP_KEY_VOLUME_HOLD && app_has_player(app)) {
+        do_control(app, amount > 0 ? CONTROL_PREVIOUS : CONTROL_NEXT);
     }
     return true;
 }
@@ -1140,6 +1142,8 @@ void app_key(App *app, AppKey key, int amount)
         break;
     case APP_KEY_HOLD:
         on_hold(app);
+        break;
+    case APP_KEY_VOLUME_HOLD:
         break;
     case APP_KEY_SEEK:
         if (app_has_player(app)) {
@@ -1179,6 +1183,11 @@ void app_init(App *app, uint32_t now_ms)
 bool app_player_keys(const App *app)
 {
     return !app->locked && app_has_player(app) && app->views[app->depth - 1].kind == VIEW_PLAYER;
+}
+
+bool app_volume_holds(const App *app)
+{
+    return app_player_keys(app) || (app->locked && app_has_player(app));
 }
 
 int app_take_usb_request(App *app)

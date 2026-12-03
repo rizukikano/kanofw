@@ -82,7 +82,9 @@ letter, OK to jump, double press to cancel.
 | Wheel | Keep turning (18 clicks, either way) to unlock | Nothing |
 | OK tap | Play / pause | Play / pause |
 | OK double press | Next song | Next song |
-| VOL+ / VOL- | Volume | Volume |
+| VOL+ / VOL- tap | Volume | Volume |
+| VOL+ hold | Previous song | Volume up, repeating |
+| VOL- hold | Next song | Volume down, repeating |
 
 ### Power
 

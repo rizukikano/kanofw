@@ -131,15 +131,17 @@ static void player_keys_tap_steps_and_hold_repeats(void)
         steps += volume_key_update(&button, false, now, true) == VOLUME_KEY_STEP;
     }
     CHECK(steps == 1);
+    int starts = 0;
     for (; now < 1500; now += 5) {
         VolumeKey key = volume_key_update(&button, true, now, true);
         steps += key == VOLUME_KEY_STEP;
+        starts += key == VOLUME_KEY_HOLD_START;
         skips += key == VOLUME_KEY_HELD;
     }
     for (; now < 1600; now += 5) {
         steps += volume_key_update(&button, false, now, true) == VOLUME_KEY_STEP;
     }
-    CHECK(steps == 1 && skips > 1);
+    CHECK(steps == 1 && starts == 1 && skips > 1);
     int plain = 0;
     for (; now < 2300; now += 5) {
         plain += volume_key_update(&button, true, now, false) == VOLUME_KEY_STEP;
