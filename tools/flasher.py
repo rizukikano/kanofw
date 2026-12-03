@@ -35,6 +35,8 @@ CBW_SIGNATURE = 0x43425355
 CSW_SIGNATURE = 0x53425355
 OPCODE_READ = 0x14
 OPCODE_WRITE = 0x15
+OPCODE_FLASH_INFO = 0x1A
+OPCODE_CHIP_INFO = 0x1B
 OPCODE_RESET = 0xFF
 DIRECTION_IN = 0x80
 TIMEOUT_MS = 8000
@@ -65,7 +67,7 @@ def check_image(data):
 def command_block(tag, opcode, length, lba=0, sectors=0):
     block = bytes([opcode, 0]) + struct.pack(">I", lba) + b"\0" + struct.pack(">H", sectors)
     block += bytes(16 - len(block))
-    incoming = opcode == OPCODE_READ
+    incoming = opcode in (OPCODE_READ, OPCODE_FLASH_INFO, OPCODE_CHIP_INFO)
     size = 10 if opcode in (OPCODE_READ, OPCODE_WRITE) else 6
     return struct.pack("<IIIBBB", CBW_SIGNATURE, tag, length,
                        DIRECTION_IN if incoming else 0, 0, size) + block
@@ -88,21 +90,39 @@ class Rockusb:
         self.tag = (self.tag + 1) & 0xFFFFFFFF
         return self.tag
 
+    def _run(self, what, packet, data=None, reply=0):
+        tag = struct.unpack_from("<I", packet, 4)[0]
+        try:
+            self.transport.send(packet)
+            if data is not None:
+                self.transport.send(data)
+            payload = self.transport.receive(reply) if reply else b""
+            status = self.transport.receive(13)
+        except OSError as error:
+            raise FlashError(f"{what}: {error}") from error
+        check_status(status, tag, what)
+        return payload
+
+    def identify(self):
+        """Ask chip and flash info before any read or write, as the stock restore tool and NeoPod
+        do. Flash info answers with a full 512-byte packet, so that is what is read."""
+        self._run("chip info", command_block(self._next_tag(), OPCODE_CHIP_INFO, 16), reply=16)
+        self._run("flash info", command_block(self._next_tag(), OPCODE_FLASH_INFO, 11),
+                  reply=SECTOR)
+
     def read(self, lba, sectors):
-        tag = self._next_tag()
         length = sectors * SECTOR
-        self.transport.send(command_block(tag, OPCODE_READ, length, lba, sectors))
-        data = self.transport.receive(length)
-        check_status(self.transport.receive(13), tag, f"read at sector {lba}")
+        data = self._run(f"read at sector {lba}",
+                         command_block(self._next_tag(), OPCODE_READ, length, lba, sectors),
+                         reply=length)
         if len(data) != length:
             raise FlashError(f"read at sector {lba}: got {len(data)} of {length} bytes")
         return data
 
     def write(self, lba, data):
-        tag = self._next_tag()
-        self.transport.send(command_block(tag, OPCODE_WRITE, len(data), lba, len(data) // SECTOR))
-        self.transport.send(data)
-        check_status(self.transport.receive(13), tag, f"write at sector {lba}")
+        self._run(f"write at sector {lba}",
+                  command_block(self._next_tag(), OPCODE_WRITE, len(data), lba,
+                                len(data) // SECTOR), data=data)
 
     def reset(self):
         tag = self._next_tag()
@@ -115,6 +135,7 @@ class Rockusb:
 
 def flash(device, image, progress):
     payload = check_image(image)
+    device.identify()
     sectors = len(payload) // SECTOR
     steps = len(SLOTS) * 2 * sectors
     done = 0
@@ -263,7 +284,10 @@ def wait_and_flash(image, progress, stop):
             progress(0.0, NO_DRIVER if unready else WAITING)
             time.sleep(1)
     time.sleep(2)
-    transport = WindowsTransport(path)
+    try:
+        transport = WindowsTransport(path)
+    except OSError as error:
+        raise FlashError(f"opening the player: {error}") from error
     try:
         flash(Rockusb(transport), image, progress)
     finally:
@@ -451,7 +475,8 @@ def run_window(close_after_ms=None):
                            stop)
             events.put(("finished", FLASHED))
         except (FlashError, OSError) as error:
-            events.put(("finished", f"Not flashed: {error}"))
+            events.put(("finished", f"Not flashed: {error}. Unplug USB, enter recovery mode "
+                                    "again and press Flash."))
 
     def start():
         if worker[0] is not None:

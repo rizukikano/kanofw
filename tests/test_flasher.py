@@ -24,6 +24,7 @@ class FakePlayer:
         self.corrupt_sector = corrupt_sector
         self.bad_status = bad_status
         self.reset_seen = False
+        self.identified = set()
 
     def _status(self, tag, result=0):
         return struct.pack("<IIIB", 0x53425355, tag, 0, 1 if self.bad_status else result)
@@ -35,6 +36,7 @@ class FakePlayer:
             for index in range(len(data) // 512):
                 self.disk[lba + index] = data[index * 512:(index + 1) * 512]
             failed = self.fail_write_at is not None and lba <= self.fail_write_at < lba + 16
+            failed = failed or self.identified != {0x1A, 0x1B}
             self.replies.append(self._status(tag, 1 if failed else 0))
             return
         signature, tag, length, flags, _, size = struct.unpack("<IIIBBB", data[:15])
@@ -52,6 +54,9 @@ class FakePlayer:
                 offset = (self.corrupt_sector - lba) * 512
                 chunk = chunk[:offset] + bytes([chunk[offset] ^ 1]) + chunk[offset + 1:]
             self.replies += [chunk, self._status(tag)]
+        elif opcode in (0x1A, 0x1B):
+            self.identified.add(opcode)
+            self.replies += [bytes(512 if opcode == 0x1A else 16), self._status(tag)]
         elif opcode == 0xFF:
             self.reset_seen = True
             self.replies.append(self._status(tag))
@@ -99,6 +104,8 @@ class FlasherTest(unittest.TestCase):
                             for _, flags, size, length, _, sectors in reads))
         self.assertEqual(player.commands[-1][:3], (0xFF, 0, 6))
         self.assertTrue(all(sectors <= flasher.CHUNK_SECTORS for *_, sectors in writes))
+        self.assertEqual([command[:3] for command in player.commands[:2]],
+                         [(0x1B, 0x80, 6), (0x1A, 0x80, 6)])
 
     def test_a_mismatch_on_read_back_stops_before_the_restart(self):
         player = FakePlayer(corrupt_sector=flasher.SLOTS[1] + 700)
