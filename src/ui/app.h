@@ -36,8 +36,7 @@ typedef enum AppKey {
     APP_KEY_BACK,
     APP_KEY_HOLD,
     APP_KEY_VOLUME,
-    APP_KEY_VOLUME_HOLD,
-    APP_KEY_SEEK
+    APP_KEY_VOLUME_HOLD
 } AppKey;
 
 typedef enum ViewKind {
@@ -142,6 +141,7 @@ typedef struct App {
     uint32_t sleep_deadline;
     int8_t unlock_steps;
     bool fast_spin;
+    bool unlock_settling;
     bool picking;
     int16_t pick_key;
     char letter[5];
@@ -149,6 +149,10 @@ typedef struct App {
     uint32_t spin_started;
     uint32_t spin_at;
     uint32_t unlock_started;
+    bool scrubbing;
+    int16_t scrub_steps;
+    uint32_t scrub_from;
+    uint32_t scrub_at;
 } App;
 
 void app_init(App *app, uint32_t now_ms);
@@ -160,8 +164,8 @@ void app_frame_done(App *app);
 bool app_take_save_request(App *app);
 void app_notify(App *app, const char *text);
 int app_take_usb_request(App *app);
-bool app_player_keys(const App *app);
 bool app_volume_holds(const App *app);
+uint32_t app_scrub_target(const App *app);
 bool app_take_power_off(App *app);
 void app_set_playing(App *app, bool playing);
 void app_lock(App *app);

@@ -115,33 +115,31 @@ static void repeat_button_fires_once_then_repeats_while_held(void)
     CHECK_EQ(fired, 5);
 }
 
-static void player_keys_tap_steps_and_hold_repeats(void)
+static void with_holds_a_tap_steps_on_release_and_a_long_press_holds_once(void)
 {
     RepeatButton button = {0};
     uint32_t now = 0;
     int steps = 0;
-    int skips = 0;
+    int holds = 0;
     for (; now < 100; now += 5) {
         VolumeKey key = volume_key_update(&button, true, now, true);
         steps += key == VOLUME_KEY_STEP;
-        skips += key == VOLUME_KEY_HELD;
+        holds += key == VOLUME_KEY_HOLD;
     }
-    CHECK(steps == 0 && skips == 0);
+    CHECK(steps == 0 && holds == 0);
     for (; now < 200; now += 5) {
         steps += volume_key_update(&button, false, now, true) == VOLUME_KEY_STEP;
     }
     CHECK(steps == 1);
-    int starts = 0;
     for (; now < 1500; now += 5) {
         VolumeKey key = volume_key_update(&button, true, now, true);
         steps += key == VOLUME_KEY_STEP;
-        starts += key == VOLUME_KEY_HOLD_START;
-        skips += key == VOLUME_KEY_HELD;
+        holds += key == VOLUME_KEY_HOLD;
     }
     for (; now < 1600; now += 5) {
         steps += volume_key_update(&button, false, now, true) == VOLUME_KEY_STEP;
     }
-    CHECK(steps == 1 && starts == 1 && skips > 1);
+    CHECK(steps == 1 && holds == 1);
     int plain = 0;
     for (; now < 2300; now += 5) {
         plain += volume_key_update(&button, true, now, false) == VOLUME_KEY_STEP;
@@ -158,6 +156,6 @@ int main(void)
     contact_bounce_shorter_than_debounce_is_ignored();
     bouncy_press_still_counts_as_one_tap();
     repeat_button_fires_once_then_repeats_while_held();
-    player_keys_tap_steps_and_hold_repeats();
+    with_holds_a_tap_steps_on_release_and_a_long_press_holds_once();
     return check_report();
 }

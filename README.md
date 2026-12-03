@@ -56,7 +56,6 @@ depends on the screen.
 | OK double press | Go back one screen. On a tab's first screen: jump to the bottom bar, and back |
 | OK hold | Open Now Playing |
 | OK hold on a song | While music is playing: play that song next. Hold again: move it to the end of the queue |
-| VOL+ / VOL- | Volume |
 
 On Home, OK on the category row moves to the next category, an OK double press returns to that row
 first, and OK hold on it (with Albums or Artists shown) opens the letter picker: turn the wheel to a
@@ -66,14 +65,10 @@ letter, OK to jump, double press to cancel.
 
 | Key | Action |
 |---|---|
-| Wheel | Volume |
+| Wheel | Seek. The first step shows a marker on the seek bar, each further step moves it 5 s, and the song jumps there 0.8 s after the wheel stops. Turn back to the start to cancel |
 | OK tap | Play / pause |
 | OK double press | Open the menu: Add to favorites, Shuffle, Repeat, Up next, the album's songs |
 | OK hold | Close Now Playing |
-| VOL+ tap | Previous song |
-| VOL- tap | Next song |
-| VOL+ hold | Rewind |
-| VOL- hold | Fast-forward |
 
 ### Lock screen and screen off
 
@@ -82,9 +77,17 @@ letter, OK to jump, double press to cancel.
 | Wheel | Keep turning (18 clicks, either way) to unlock | Nothing |
 | OK tap | Play / pause | Play / pause |
 | OK double press | Next song | Next song |
-| VOL+ / VOL- tap | Volume | Volume |
-| VOL+ hold | Previous song | Previous song |
-| VOL- hold | Next song | Next song |
+
+### Volume keys (every screen)
+
+| Key | Action |
+|---|---|
+| VOL+ / VOL- tap | Volume |
+| VOL+ hold | Previous song |
+| VOL- hold | Next song |
+
+The volume changes when the key is released, so a hold never also changes the volume. With no music
+loaded there is nothing to skip, and holding a volume key changes the volume continuously.
 
 ### Power
 
@@ -265,8 +268,9 @@ Settings → **Battery display** (tap to cycle): Icon and % (default), Icon only
 
 Tapping Power turns the screen off; tapping it again shows the lock screen. With music queued it shows
 the cover, title, artist and the seek bar. Unlocking takes 18 wheel clicks in either direction; a bar
-shows the progress and resets after 2.5 s without scrolling. The keys are listed under
-[Controls](#lock-screen-and-screen-off).
+shows the progress and resets after 2.5 s without scrolling. After unlocking, the wheel does nothing
+until it has been still for 0.4 s, so the clicks left over from unlocking do not seek the song or
+move the list. The keys are listed under [Controls](#lock-screen-and-screen-off).
 
 ## Settings screen
 

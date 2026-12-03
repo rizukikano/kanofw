@@ -197,15 +197,8 @@ static void track_power(bool down, uint32_t now)
 
 static void push_volume_key(VolumeKey key, int direction)
 {
-    if (key == VOLUME_KEY_STEP) {
-        push_event(APP_KEY_VOLUME, direction);
-        return;
-    }
-    if (key == VOLUME_KEY_HOLD_START) {
-        push_event(APP_KEY_VOLUME_HOLD, direction);
-    }
     if (key != VOLUME_KEY_NONE) {
-        push_event(APP_KEY_SEEK, direction);
+        push_event(key == VOLUME_KEY_HOLD ? APP_KEY_VOLUME_HOLD : APP_KEY_VOLUME, direction);
     }
 }
 

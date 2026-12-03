@@ -70,6 +70,15 @@ static int shot(const char *directory, const char *name)
     return 0;
 }
 
+static int expect(const char *what, int actual, const char *wanted)
+{
+    if (actual != atoi(wanted)) {
+        fprintf(stderr, "%s is %d, expected %s\n", what, actual, wanted);
+        return 7;
+    }
+    return 0;
+}
+
 static int run(const char *directory, const char *token)
 {
     if (strncmp(token, "shot:", 5) == 0) {
@@ -84,13 +93,21 @@ static int run(const char *directory, const char *token)
         advance(30);
         return 0;
     }
+    if (strncmp(token, "volume:", 7) == 0) {
+        return expect("volume", app.player.volume, token + 7);
+    }
+    if (strncmp(token, "row:", 4) == 0) {
+        return expect("row", app.views[app.depth - 1].focus, token + 4);
+    }
+    if (strncmp(token, "position:", 9) == 0) {
+        return expect("position (s)", (int)(app.player.position_ms / 1000), token + 9);
+    }
     if (strncmp(token, "w:", 2) == 0) {
         app_key(&app, APP_KEY_WHEEL, atoi(token + 2));
     } else if (strncmp(token, "vol:", 4) == 0) {
         app_key(&app, APP_KEY_VOLUME, atoi(token + 4));
     } else if (strncmp(token, "volhold:", 8) == 0) {
         app_key(&app, APP_KEY_VOLUME_HOLD, atoi(token + 8));
-        app_key(&app, APP_KEY_SEEK, atoi(token + 8));
     } else if (strcmp(token, "lock") == 0) {
         app_lock(&app);
     } else if (strcmp(token, "ok") == 0) {

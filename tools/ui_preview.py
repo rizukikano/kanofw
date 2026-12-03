@@ -2,8 +2,9 @@
 
     ..\\toolchains\\.venv\\Scripts\\python.exe tools\\ui_preview.py
 
-Steps: w:N (wheel), ok, back (double press), hold, vol:N, volhold:N (volume key held), t:MS (wait),
-shot:NAME.
+Steps: w:N (wheel), spin:N (wheel, 30 ms apart), ok, back (double press), hold, vol:N, volhold:N
+(volume key held), lock, t:MS (wait), shot:NAME. volume:N, row:N and position:S fail unless the
+volume, the highlighted row or the playing position in whole seconds is that value.
 Writes build/preview/<name>.png and build/preview/sheet.png. Fails if strip rendering and
 whole-frame rendering ever differ.
 """
@@ -34,7 +35,9 @@ SCENARIOS = [
     ["w:1", "ok", "w:2", "ok", "hold", "t:20000", "shot:20_player", "back", "shot:21_player_menu", "w:2", "ok", "shot:22_menu_repeat", "hold", "shot:58_back_to_player"],
     ["w:2", "ok", "w:2", "ok", "hold", "shot:63_player_mp3", "ok", "shot:64_player_paused"],
     ["w:1", "ok", "w:2", "ok", "hold", "back", "ok", "shot:23_liked_toast", "hold", "shot:65_player_liked"],
-    ["w:1", "ok", "w:2", "ok", "hold", "w:3", "shot:24_player_volume", "vol:-1", "shot:66_player_next"],
+    ["w:1", "ok", "w:2", "ok", "hold", "vol:3", "volume:15", "shot:24_player_volume", "volhold:-1", "shot:66_player_next",
+     "t:3000", "w:3", "position:4", "shot:80_player_seek_marker", "t:400", "position:13", "shot:81_player_seeked",
+     "w:2", "w:-1", "t:1000", "position:16", "w:1", "t:1000", "position:17"],
     ["w:1", "ok", "w:2", "ok", "vol:3", "shot:67_list_volume"],
     ["w:1", "ok", "w:2", "ok", "hold", "back", "w:3", "ok", "shot:59_up_next", "w:2", "hold", "shot:60_up_next_removed", "t:2500", "ok", "shot:61_up_next_jumped", "hold", "shot:62_back_to_menu"],
     ["w:1", "spin:4", "spin:4", "spin:3", "t:400", "shot:43_fast_spin", "hold", "w:-9", "w:-1", "shot:44_back_at_pill"],
@@ -48,6 +51,8 @@ SCENARIOS = [
     ["lock", "shot:32_lock_idle", "w:1", "w:-1", "w:1", "shot:33_lock_progress", "t:3000", "shot:36_lock_reset", "w:6", "w:-6", "w:5", "shot:37_lock_almost", "w:1", "shot:34_unlocked"],
     ["w:1", "ok", "w:2", "ok", "lock", "t:21000", "shot:46_lock_playing", "ok", "vol:2", "shot:49_lock_paused",
      "volhold:-1", "shot:76_lock_next", "volhold:1", "shot:77_lock_previous"],
+    ["lock", "spin:17", "spin:1", "spin:3", "spin:-2", "spin:3", "row:0", "shot:78_unlock_wheel_ignored",
+     "t:500", "w:2", "row:2", "shot:79_unlock_wheel_active"],
     ["w:3", "ok", "w:2", "ok", "lock", "shot:35_lock_cjk"],
     ["w:2", "ok", "w:2", "ok", "lock", "t:21000", "shot:75_lock_cover"],
     ["back", "w:3", "ok", "w:12", "ok", "shot:55_diagnostics", "ok", "t:2500", "shot:56_stopwatch_running", "ok", "w:1", "ok", "shot:57_stopwatch_reset"],

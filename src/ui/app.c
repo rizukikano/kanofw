@@ -12,6 +12,7 @@ enum {
     TOAST_SHOW_MS = 2000,
     RESTART_THRESHOLD_MS = 3000,
     SCRUB_STEP_MS = 5000,
+    SCRUB_COMMIT_MS = 800,
     SCROLL_EASE = 3
 };
 
@@ -325,6 +326,7 @@ static bool start_track(App *app, bool skip_unplayable)
     for (int attempt = 0; attempt < SKIP_TRIES; attempt++) {
         int track = app_current_track(app);
         player->position_ms = 0;
+        app->scrubbing = false;
         app->resume_pending = false;
         app->save_wanted = true;
         audio_set_volume(player->volume);
@@ -467,6 +469,7 @@ static void skip_next(App *app)
     } else {
         app->player.playing = false;
         app->player.position_ms = 0;
+        app->scrubbing = false;
     }
 }
 
@@ -888,13 +891,41 @@ static void on_hold(App *app)
     }
 }
 
-static void seek(App *app, int steps)
+uint32_t app_scrub_target(const App *app)
 {
     int64_t duration = (int64_t)library_track(app_current_track(app)).seconds * 1000;
-    int64_t position = (int64_t)app->player.position_ms + (int64_t)steps * SCRUB_STEP_MS;
-    position = position < 0 ? 0 : position >= duration ? duration - 1 : position;
-    app->player.position_ms = (uint32_t)position;
-    audio_seek_ms((uint32_t)position);
+    int64_t position = (int64_t)app->scrub_from + (int64_t)app->scrub_steps * SCRUB_STEP_MS;
+    position = position >= duration ? duration - 1 : position;
+    return position < 0 ? 0 : (uint32_t)position;
+}
+
+/* The wheel on Now Playing moves a marker on the seek bar, and the song jumps there once the wheel
+   has been still for SCRUB_COMMIT_MS. The first step only shows the marker, so a stray click does
+   not seek, and turning back to where the marker started cancels the jump. */
+static void scrub(App *app, int steps)
+{
+    if (!app->scrubbing) {
+        app->scrubbing = true;
+        app->scrub_from = app->player.position_ms;
+        app->scrub_steps = 0;
+        steps -= steps > 0 ? 1 : -1;
+    }
+    int limit = (int)(library_track(app_current_track(app)).seconds * 1000 / SCRUB_STEP_MS) + 1;
+    app->scrub_steps = (int16_t)clamp(app->scrub_steps + steps, -limit, limit);
+    app->scrub_at = app->now;
+}
+
+static void finish_scrub(App *app)
+{
+    if (!app->scrubbing || app->now - app->scrub_at < SCRUB_COMMIT_MS) {
+        return;
+    }
+    app->scrubbing = false;
+    if (app->scrub_steps != 0 && app_has_player(app)) {
+        app->player.position_ms = app_scrub_target(app);
+        audio_seek_ms(app->player.position_ms);
+    }
+    app->dirty = true;
 }
 
 enum {
@@ -1051,7 +1082,9 @@ static void change_volume(App *app, int amount)
 static void on_wheel(App *app, int steps)
 {
     if (app_view(app)->kind == VIEW_PLAYER) {
-        change_volume(app, steps);
+        if (app_has_player(app)) {
+            scrub(app, steps);
+        }
         return;
     }
     if (app->eq_field != 0) {
@@ -1079,7 +1112,8 @@ static void on_wheel(App *app, int steps)
 
 enum {
     UNLOCK_STEPS = 18,
-    UNLOCK_IDLE_MS = 2500
+    UNLOCK_IDLE_MS = 2500,
+    UNLOCK_REST_MS = 400
 };
 
 void app_lock(App *app)
@@ -1104,12 +1138,28 @@ static void scroll_to_unlock(App *app, int steps)
     if (app->unlock_steps >= UNLOCK_STEPS) {
         app->locked = false;
         app->unlock_steps = 0;
+        app->unlock_settling = true;
     }
+}
+
+/* The wheel is usually still turning when the screen unlocks. Those clicks would seek the song or
+   move the list, so the wheel is ignored until it has rested. */
+static bool wheel_settling(App *app)
+{
+    if (!app->unlock_settling) {
+        return false;
+    }
+    if (app->now - app->unlock_started >= UNLOCK_REST_MS) {
+        app->unlock_settling = false;
+        return false;
+    }
+    app->unlock_started = app->now;
+    return true;
 }
 
 static bool locked_key(App *app, AppKey key, int amount)
 {
-    if (!app->locked || key == APP_KEY_VOLUME) {
+    if (!app->locked || key == APP_KEY_VOLUME || key == APP_KEY_VOLUME_HOLD) {
         return false;
     }
     if (key == APP_KEY_WHEEL) {
@@ -1118,8 +1168,6 @@ static bool locked_key(App *app, AppKey key, int amount)
         do_control(app, CONTROL_PLAY);
     } else if (key == APP_KEY_BACK && app_has_player(app)) {
         skip_next(app);
-    } else if (key == APP_KEY_VOLUME_HOLD && app_has_player(app)) {
-        do_control(app, amount > 0 ? CONTROL_PREVIOUS : CONTROL_NEXT);
     }
     return true;
 }
@@ -1128,6 +1176,9 @@ void app_key(App *app, AppKey key, int amount)
 {
     if (locked_key(app, key, amount)) {
         app->dirty = true;
+        return;
+    }
+    if (key == APP_KEY_WHEEL && wheel_settling(app)) {
         return;
     }
     switch (key) {
@@ -1144,18 +1195,12 @@ void app_key(App *app, AppKey key, int amount)
         on_hold(app);
         break;
     case APP_KEY_VOLUME_HOLD:
-        break;
-    case APP_KEY_SEEK:
         if (app_has_player(app)) {
-            seek(app, -amount);
+            do_control(app, amount > 0 ? CONTROL_PREVIOUS : CONTROL_NEXT);
         }
         break;
     case APP_KEY_VOLUME:
-        if (app_player_keys(app)) {
-            do_control(app, amount > 0 ? CONTROL_PREVIOUS : CONTROL_NEXT);
-        } else {
-            change_volume(app, amount);
-        }
+        change_volume(app, amount);
         break;
     }
     app->dirty = true;
@@ -1180,14 +1225,10 @@ void app_init(App *app, uint32_t now_ms)
     app->dirty = true;
 }
 
-bool app_player_keys(const App *app)
-{
-    return !app->locked && app_has_player(app) && app->views[app->depth - 1].kind == VIEW_PLAYER;
-}
-
+/* With music loaded, a long press on a volume key skips a song on every screen. */
 bool app_volume_holds(const App *app)
 {
-    return app_player_keys(app) || (app->locked && app_has_player(app));
+    return app_has_player(app);
 }
 
 int app_take_usb_request(App *app)
@@ -1468,6 +1509,7 @@ void app_tick(App *app, uint32_t now_ms)
     app->now = now_ms;
     audio_tick(elapsed);
     advance_playback(app, elapsed);
+    finish_scrub(app);
     uint32_t second = app->player.position_ms / 1000;
     if (app_has_player(app) && second != app->shown_second) {
         app->shown_second = second;

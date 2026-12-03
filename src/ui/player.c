@@ -56,12 +56,16 @@ static void draw_status(const App *app, Canvas *canvas, int track)
 
 static void draw_progress(const App *app, Canvas *canvas, uint32_t duration)
 {
-    uint32_t position = app->player.position_ms;
+    bool scrubbing = app->scrubbing;
+    uint32_t position = scrubbing ? app_scrub_target(app) : app->player.position_ms;
     int filled = duration > 0 ? (int)((uint64_t)position * BAR_W / (duration * 1000)) : 0;
     filled = filled > BAR_W ? BAR_W : filled;
     gfx_round_rect(canvas, (Rect){BAR_X, BAR_Y - 1, BAR_W, 3}, 1, COLOR_TRACK);
     gfx_round_rect(canvas, (Rect){BAR_X, BAR_Y - 1, filled, 3}, 1,
-                   app->player.playing ? COLOR_ACCENT : COLOR_TEXT);
+                   app->player.playing || scrubbing ? COLOR_ACCENT : COLOR_TEXT);
+    if (scrubbing) {
+        gfx_round_rect(canvas, (Rect){BAR_X + filled - 4, BAR_Y - 4, 9, 9}, 4, COLOR_TEXT);
+    }
     char elapsed[8];
     char total[8];
     char text[20];
