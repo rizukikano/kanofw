@@ -15,7 +15,7 @@ Screens are rendered on a PC from the firmware's own UI code with a sample libra
 
 ## Status
 
-**1.0-beta** (build V237). Beta means: every feature below is built and passes the PC checks, but the
+**1.0-beta** (build V238). Beta means: every feature below is built and passes the PC checks, but the
 builds since V205 have had little listening time on a player. Keep the stock image at hand (see
 [Back to stock](#back-to-stock)).
 
@@ -165,7 +165,7 @@ way to put the player's SD card in the PC. Flashing replaces Fosi's firmware;
 4. Unplug USB, put the card back in the player, press the **reset** pinhole, press **Power**.
 
 "kanofw" fades in, then the card is scanned once (this takes a while for a large library) and saved
-to `kanofw.lib`; later starts load that file instead. The bottom of Settings shows `kanofw V237`.
+to `kanofw.lib`; later starts load that file instead. The bottom of Settings shows `kanofw V238`.
 
 **Updating** is the same steps with the new zip. Copy keeps `kanofw.sav` (settings, likes, resume
 point) and `kanofw.lib` already on the card and replaces only the files that changed. The player
@@ -206,9 +206,9 @@ has always been recoverable this way.
 
 Needs `arm-none-eabi-gcc` (found in `..\toolchains\xpack-*` or on `PATH`) and Python 3.8+.
 
-`python build.py --standalone --version 237` writes `out\DP3_V237_standalone.IMG` and the card files in
+`python build.py --standalone --version 238` writes `out\DP3_V238_standalone.IMG` and the card files in
 `out\sdcard\`. The standalone container (`tools/pack.py`) contains no Fosi file and is the only one
-with room for the current code. `python tools\release.py --version 237 --name 1.0-beta` then packs
+with room for the current code. `python tools\release.py --version 238 --name 1.0-beta` then packs
 the release download, `out\kanofw-1.0-beta.zip`.
 
 Regenerate fonts and icons after changing `tools/make_fonts.py`: `python tools\make_fonts.py`. From a
