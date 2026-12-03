@@ -4,6 +4,7 @@
 """
 import struct
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -126,6 +127,54 @@ class FlasherTest(unittest.TestCase):
         if not built:
             self.skipTest("no built image in out/")
         self.assertEqual(len(flasher.check_image(built[-1].read_bytes())) % 512, 0)
+
+
+class CardFilesTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.source = Path(temp.name) / "sdcard"
+        self.card = Path(temp.name) / "card"
+        self.source.mkdir()
+        self.card.mkdir()
+        for name in flasher.CARD_FILES:
+            (self.source / name).write_bytes(b"new " + name.encode())
+
+    def test_a_fresh_card_gets_every_file_in_its_root(self):
+        actions = flasher.copy_card_files(self.source, self.card)
+        self.assertEqual(actions, [(name, True) for name in flasher.CARD_FILES])
+        for name in flasher.CARD_FILES:
+            self.assertEqual((self.card / name).read_bytes(), b"new " + name.encode())
+
+    def test_settings_and_library_on_the_card_survive_an_update(self):
+        for name in flasher.CARD_FILES:
+            (self.card / name).write_bytes(b"old " + name.encode())
+        actions = dict(flasher.copy_card_files(self.source, self.card))
+        self.assertEqual((self.card / "kanofw.sav").read_bytes(), b"old kanofw.sav")
+        self.assertEqual((self.card / "kanofw.lib").read_bytes(), b"old kanofw.lib")
+        self.assertEqual((self.card / "kanofw.c1").read_bytes(), b"new kanofw.c1")
+        self.assertEqual((self.card / "extra.fnt").read_bytes(), b"new extra.fnt")
+        self.assertEqual(actions, {"kanofw.sav": False, "kanofw.lib": False,
+                                   "kanofw.c1": True, "extra.fnt": True})
+
+    def test_unchanged_files_are_not_rewritten(self):
+        flasher.copy_card_files(self.source, self.card)
+        actions = flasher.copy_card_files(self.source, self.card)
+        self.assertEqual(actions, [(name, False) for name in flasher.CARD_FILES])
+
+    def test_files_kept_in_the_kanofw_folder_are_updated_there(self):
+        (self.card / "kanofw").mkdir()
+        (self.card / "kanofw" / "kanofw.c1").write_bytes(b"old")
+        actions = dict(flasher.copy_card_files(self.source, self.card))
+        self.assertEqual((self.card / "kanofw" / "kanofw.c1").read_bytes(), b"new kanofw.c1")
+        self.assertFalse((self.card / "kanofw.c1").exists())
+        self.assertTrue(actions[str(Path("kanofw") / "kanofw.c1")])
+
+    def test_a_missing_source_file_stops_before_anything_is_copied(self):
+        (self.source / "extra.fnt").unlink()
+        with self.assertRaisesRegex(flasher.FlashError, "extra.fnt"):
+            flasher.copy_card_files(self.source, self.card)
+        self.assertEqual(list(self.card.iterdir()), [])
 
 
 if __name__ == "__main__":

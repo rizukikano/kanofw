@@ -36,7 +36,7 @@ Known issues in this beta:
 - All songs, a genre, a playlist and the queue show at most 1,024 songs.
 - FLAC above 48 kHz is decoded on the first core, so scrolling can stutter the audio with those files.
 - Not supported: Ogg/Opus, HE-AAC, FLAC inside MP4, more than two channels, interlaced or 16-bit PNG covers, CMYK JPEG covers.
-- The player never creates files: `kanofw.sav` and `kanofw.lib` must be copied to the card once (see [Install](#install)).
+- The player never creates files: `kanofw.sav` and `kanofw.lib` must be on the card (the installer copies them, see [Install](#install)).
 
 Seeking is approximate: it jumps by file position, then plays from the next frame. The DAC stays powered while paused.
 
@@ -141,22 +141,39 @@ list from there. OK hold opens or closes Now Playing.
 
 ## Install
 
-You need a Windows PC, a USB-C data cable, the player's SD card, and 10 minutes. Flashing replaces
-Fosi's firmware; [Back to stock](#back-to-stock) undoes it.
+You need a Windows PC with [Python 3.8+](https://www.python.org/downloads/), a USB-C data cable and a
+way to put the player's SD card in the PC. Flashing replaces Fosi's firmware;
+[Back to stock](#back-to-stock) undoes it.
 
-### 1. Download
+1. **Download** `kanofw-1.0-beta.zip` from the [1.0-beta release](https://github.com/rizukikano/kanofw/releases/tag/1.0-beta)
+   and unzip it.
+2. **USB driver (once per PC)**: install Rockchip's **DriverAssistant** (v5.x, `DriverInstall.exe` →
+   Install Driver), from the `drivers` folder of the
+   [restore tool](https://github.com/danielNZ27/Fosi-Dap-Neo-firmware-restore-tool/tree/main/drivers).
+3. **Double-click `Install kanofw.cmd`**. The installer window opens (without Python it opens
+   python.org instead). Then:
+   - **Copy the card files**: put the SD card in the PC, pick its drive, press **Copy**.
+   - **Flash the player**: press **Flash**, power the player off, unplug USB, hold **VOL+**,
+     **VOL-** and **OK**, plug in USB and release after 3-5 seconds. The screen stays black and
+     flashing starts by itself: both firmware slots are written, read back and compared, then the
+     player restarts. A mismatch stops before the restart.
+4. Unplug USB, put the card back in the player, press the **reset** pinhole, press **Power**.
 
-From the [1.0-beta release](https://github.com/rizukikano/kanofw/releases/tag/1.0-beta):
+"kanofw" fades in, then the card is scanned once (this takes a while for a large library) and saved
+to `kanofw.lib`; later starts load that file instead. The bottom of Settings shows `kanofw V236`.
 
-| File | What it is |
-|---|---|
-| `kanofw-1.0-beta.IMG` | The firmware (1 MB) |
-| `kanofw-1.0-beta-sdcard.zip` | Four files for the SD card |
-| `flasher.py` | The flashing tool (needs [Python 3.8+](https://www.python.org/downloads/), nothing else) |
+**Updating** is the same steps with the new zip. Copy keeps `kanofw.sav` (settings, likes, resume
+point) and `kanofw.lib` already on the card and replaces only the files that changed. The player
+itself can stand in for a card reader: Settings → **USB file transfer**, then pick its drive.
 
-### 2. Prepare the SD card
+If the window says the player is plugged in but has no driver, step 2 is missing.
+Without a window: `python flasher.py --card E:\ --cli kanofw-1.0-beta.IMG`. The flasher only accepts
+DAP Neo images (1,048,580 bytes, `Rockchip`/`RKnanoFW` header).
 
-Unzip `kanofw-1.0-beta-sdcard.zip` and copy the four files to the **root** of the card, next to your music:
+### Card files
+
+The installer copies these from the zip's `sdcard` folder to the root of the card (FAT16, FAT32 or exFAT),
+next to your music:
 
 | File | Size | Needed for |
 |---|---|---|
@@ -165,39 +182,13 @@ Unzip `kanofw-1.0-beta-sdcard.zip` and copy the four files to the **root** of th
 | `kanofw.c1` | 6 KB | FLAC decoding on the second core. Without it FLAC still plays, on the first core |
 | `extra.fnt` | 4.5 MB | Japanese, Chinese, Korean, Cyrillic, Greek. Without it those show as `?` |
 
-Updating later: copy only `kanofw.c1` again. Do **not** overwrite `kanofw.sav` (it holds your settings) or
-`kanofw.lib`. The card can be FAT16, FAT32 or exFAT.
-
-### 3. Install the USB driver (once)
-
-Install Rockchip's **DriverAssistant** (v5.x, `DriverInstall.exe` → Install Driver). It provides the
-driver for the player's recovery mode (USB `VID_2207 PID_262D`). A copy is in the `drivers` folder of the
-[restore tool](https://github.com/danielNZ27/Fosi-Dap-Neo-firmware-restore-tool/tree/main/drivers).
-
-### 4. Flash
-
-1. Run `python flasher.py`. A window opens; choose `kanofw-1.0-beta.IMG` and press **Flash**.
-2. Put the player in recovery mode: power it off, unplug USB, hold **VOL+**, **VOL-** and **OK**, plug
-   in USB, release after 3-5 seconds. The screen stays black.
-3. Flashing starts by itself: both firmware slots are written, read back and
-   compared, then the player restarts. A mismatch stops before the restart.
-4. Unplug USB, press the **reset** pinhole, press **Power**.
-
-Without a window: `python flasher.py --cli kanofw-1.0-beta.IMG`. The flasher only accepts DAP Neo
-images (1,048,580 bytes, `Rockchip`/`RKnanoFW` header).
-
-### 5. First start
-
-"kanofw" fades in, then the card is scanned once (this takes a while for a large library) and saved
-to `kanofw.lib`; later starts load that file instead. The bottom of Settings shows `kanofw V236`.
-
 ### Back to stock
 
 1. Download the community [Fosi DAP Neo Firmware Restore Tool](https://github.com/danielNZ27/Fosi-Dap-Neo-firmware-restore-tool)
    ([release page](https://github.com/danielNZ27/Fosi-Dap-Neo-firmware-restore-tool/releases/latest)).
    It already contains Fosi's stock image `DP3_V137.img`. Newer official firmware is on
    [Fosi Audio's website](https://fosiaudio.com).
-2. Enter recovery mode as in step 4 above.
+2. Enter recovery mode as in step 3 of [Install](#install).
 3. Run `python restore-stock.py` in the tool's folder (no argument flashes the bundled `DP3_V137.img`).
 
 `flasher.py` cannot do this: it takes only 1 MB kanofw images, and the stock image is 13 MB. The tool
@@ -212,10 +203,12 @@ Needs `arm-none-eabi-gcc` (found in `..\toolchains\xpack-*` or on `PATH`) and Py
 
 `python build.py --standalone --version 236` writes `out\DP3_V236_standalone.IMG` and the card files in
 `out\sdcard\`. The standalone container (`tools/pack.py`) contains no Fosi file and is the only one
-with room for the current code.
+with room for the current code. `python tools\release.py --version 236 --name 1.0-beta` then packs
+the release download, `out\kanofw-1.0-beta.zip`.
 
 Regenerate fonts and icons after changing `tools/make_fonts.py`: `python tools\make_fonts.py`. From a
-checkout, `python tools\flasher.py` opens with the newest image in `out/` already chosen.
+checkout, `python tools\flasher.py` opens with the newest image in `out/` and the card files in
+`out\sdcard\` already chosen.
 
 ## SD card
 
@@ -240,7 +233,7 @@ All use `zig cc` from `..\toolchains\.venv` (`pip install ziglang`).
 | `python tests\run_unit.py` (test_save_file) | Saved state: round trip, newest copy wins, interrupted or garbled writes keep the previous copy, never writes outside the file |
 | `python tests\test_alac.py`, `tests\test_m4a.py` | Apple Lossless: packets and whole `.m4a` files against ffmpeg, bit for bit (16/24-bit, mono/stereo, 44.1-96 kHz, index before or after the audio, start at any packet, real files, damaged packets) |
 | `python tests\test_aac.py` | AAC-LC decoder against ffmpeg (within 1 of 65536 steps): 8 sample rates, mono/stereo, 24-320 kbit/s, M/S, intensity, TNS, noise substitution, every codebook and window type, 14 MP4 layouts, seek, real files, ~450 damaged files |
-| `python tests\test_flasher.py` | Flasher against a simulated player: both slots written and read back, Rockusb command layout, a read-back mismatch or refused write stops before the restart, wrong files refused |
+| `python tests\test_flasher.py` | Flasher against a simulated player: both slots written and read back, Rockusb command layout, a read-back mismatch or refused write stops before the restart, wrong files refused. Card file copy: a fresh card gets all four, an update keeps `kanofw.sav` and `kanofw.lib`, unchanged files are not rewritten, files in `kanofw\` are updated there |
 | `python tests\test_wav.py` | WAV reader against libsndfile, sample for sample: 8/16/24/32-bit, mono and stereo, the extensible header, extra chunks, seek, float and ADPCM refused, 200 damaged files |
 | `python tests\test_mp3.py` | MP3 decoder against mpg123 (within 2 of 65536 steps): all nine sample rates, mono, short blocks, CBR/VBR/ABR, ID3 skip, seek, truncated and corrupted files. Intensity stereo and mixed blocks are implemented but no encoder here produces them, so they are untested. |
 | `python tests\test_png.py` | PNG decoder against a numpy model of the same box filter: every colour type, all five row filters, stored/fixed/dynamic blocks, split IDAT chunks, abort, truncated and corrupted files |

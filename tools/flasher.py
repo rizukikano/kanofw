@@ -1,18 +1,26 @@
-"""Flash a kanofw image to the Fosi DAP Neo over USB recovery mode (Rockusb), Windows only.
+"""Install kanofw on the Fosi DAP Neo: copy the SD card files, then flash the image over USB
+recovery mode (Rockusb). Windows only.
 
-    python tools\\flasher.py                 window: pick an image, press Flash
-    python tools\\flasher.py --cli IMAGE     same without a window
+    python flasher.py                             window: copy the card files, then flash
+    python flasher.py --card E:\\                  copy the card files to drive E: only
+    python flasher.py --cli IMAGE [--card E:\\]    the same without a window
 
+The image and the card files are found next to this file (release zip: the .IMG and sdcard\\)
+or in out\\ of a checkout.
 Recovery mode: power off, unplug USB, hold VOL+ VOL- OK, plug in USB, release after 3-5 s.
 Needs the Rockchip USB driver (rockusb.sys) that Windows installs for VID 2207 PID 262D.
 """
 import argparse
+import filecmp
 import queue
+import shutil
 import struct
 import sys
 import threading
 import time
 from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
 
 SECTOR = 512
 SLOTS = (0, 30720)
@@ -30,6 +38,15 @@ OPCODE_WRITE = 0x15
 OPCODE_RESET = 0xFF
 DIRECTION_IN = 0x80
 TIMEOUT_MS = 8000
+CARD_FILES = ("kanofw.sav", "kanofw.lib", "kanofw.c1", "extra.fnt")
+KEPT_FILES = {"kanofw.sav", "kanofw.lib"}
+DRIVER_URL = "https://github.com/danielNZ27/Fosi-Dap-Neo-firmware-restore-tool/tree/main/drivers"
+WAITING = "Waiting for the player in recovery mode"
+NO_DRIVER = ("The player is plugged in, but Windows has no driver for it. Install Rockchip "
+             "DriverAssistant (Install Driver); flashing starts once the driver is in. If it "
+             "doesn't, unplug and enter recovery mode again.")
+FLASHED = ("Flashed. Unplug USB, put the SD card back in, press the reset pinhole, "
+           "then press Power.")
 
 
 class FlashError(Exception):
@@ -204,38 +221,46 @@ class WindowsTransport:
 
 
 def find_device():
+    """Return (path, unready): the Rockusb path of the one player in recovery mode, or None, and
+    whether a player is plugged in that Windows has no working driver for."""
     import winreg
     base = r"SYSTEM\CurrentControlSet\Control\DeviceClasses\{a5dcbf10-6530-11d2-901f-00c04fb951ed}"
-    found = []
+    paths, unready = [], False
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base) as key:
             for index in range(winreg.QueryInfoKey(key)[0]):
                 name = winreg.EnumKey(key, index)
-                if DEVICE_ID in name.lower() and _present(name):
-                    found.append("\\\\?\\" + name[4:])
+                if DEVICE_ID not in name.lower():
+                    continue
+                state = _status(name)
+                if state == "OK":
+                    paths.append("\\\\?\\" + name[4:])
+                elif state == "Error":
+                    unready = True
     except OSError:
-        return None
-    return found[0] if len(found) == 1 else None
+        return None, False
+    return (paths[0] if len(paths) == 1 else None), unready
 
 
-def _present(name):
+def _status(name):
     import subprocess
     instance = name[4:].split("#{")[0].replace("#", "\\")
     result = subprocess.run(["powershell", "-NoProfile", "-Command",
                              f"(Get-PnpDevice -PresentOnly -InstanceId '{instance}' "
                              "-ErrorAction SilentlyContinue).Status"],
                             capture_output=True, text=True, creationflags=0x08000000)
-    return result.stdout.strip() == "OK"
+    return result.stdout.strip()
 
 
 def wait_and_flash(image, progress, stop):
-    progress(0.0, "Waiting for the player in recovery mode")
+    progress(0.0, WAITING)
     path = None
     while path is None:
         if stop.is_set():
             raise FlashError("cancelled")
-        path = find_device()
+        path, unready = find_device()
         if path is None:
+            progress(0.0, NO_DRIVER if unready else WAITING)
             time.sleep(1)
     time.sleep(2)
     transport = WindowsTransport(path)
@@ -246,68 +271,185 @@ def wait_and_flash(image, progress, stop):
 
 
 def newest_image():
-    out = Path(__file__).resolve().parent.parent / "out"
-    images = sorted(out.glob("DP3_V*.IMG"), key=lambda path: path.stat().st_mtime)
-    return images[-1] if images else None
+    for folder, pattern in ((HERE, "*.IMG"), (HERE.parent / "out", "DP3_V*.IMG")):
+        images = sorted(folder.glob(pattern), key=lambda path: path.stat().st_mtime)
+        if images:
+            return images[-1]
+    return None
+
+
+def card_files_folder():
+    for folder in (HERE / "sdcard", HERE.parent / "out" / "sdcard"):
+        if folder.is_dir():
+            return folder
+    return None
+
+
+def copy_card_files(source, card):
+    """Copy the card files from source to the card. kanofw.sav and kanofw.lib are copied only when
+    missing: they hold the settings and the saved library. kanofw.c1 and extra.fnt are replaced
+    when they differ, inside the card's kanofw folder if that is where it keeps them.
+    Returns (path on the card, copied) per file."""
+    source, card = Path(source), Path(card)
+    if not card.is_dir():
+        raise FlashError(f"{card} is not a drive or folder")
+    missing = [name for name in CARD_FILES if not (source / name).is_file()]
+    if missing:
+        raise FlashError(f"{', '.join(missing)} missing from {source}")
+    actions = []
+    for name in CARD_FILES:
+        target = card / name
+        if name not in KEPT_FILES and not target.exists() and (card / "kanofw" / name).is_file():
+            target = card / "kanofw" / name
+        copied = not target.exists() or (name not in KEPT_FILES and
+                                         not filecmp.cmp(source / name, target, shallow=False))
+        if copied:
+            shutil.copyfile(source / name, target)
+        actions.append((str(target.relative_to(card)), copied))
+    return actions
+
+
+def install_card_files(card):
+    source = card_files_folder()
+    if source is None:
+        raise FlashError(f"no sdcard folder next to {Path(__file__).name}")
+    actions = copy_card_files(source, card)
+    copied = [name for name, done in actions if done]
+    kept = [name for name, done in actions if not done]
+    text = "Card ready."
+    if copied:
+        text += f" Copied {', '.join(copied)}."
+    if kept:
+        text += f" Kept {', '.join(kept)} already on the card."
+    return text + " Eject the card before taking it out."
+
+
+def removable_drives():
+    """Removable drives with media in them, as {"E:\\ (SDCARD)": "E:\\"}."""
+    import ctypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.SetThreadErrorMode(1, None)
+    mask = kernel.GetLogicalDrives()
+    found = {}
+    for index in range(26):
+        root = f"{chr(ord('A') + index)}:\\"
+        if not mask >> index & 1 or kernel.GetDriveTypeW(root) != 2:
+            continue
+        label = ctypes.create_unicode_buffer(261)
+        if kernel.GetVolumeInformationW(root, label, len(label), None, None, None, None, 0):
+            found[f"{root} ({label.value})" if label.value else root] = root
+    return found
 
 
 def run_cli(path):
     image = Path(path).read_bytes()
     check_image(image)
-    last = [-1]
+    last = [None, -1]
 
     def progress(fraction, text):
-        percent = int(fraction * 100)
-        if percent // 10 != last[0] // 10 or text == "Done":
-            print(f"{percent:3d}%  {text}", flush=True)
-            last[0] = percent
+        decade = int(fraction * 10)
+        if text != last[0] or decade != last[1]:
+            print(f"{int(fraction * 100):3d}%  {text}", flush=True)
+            last[:] = [text, decade]
 
     wait_and_flash(image, progress, threading.Event())
-    print("Flashed. Unplug USB, press the reset pinhole, then press Power.")
+    print(FLASHED)
 
 
 def run_window(close_after_ms=None):
     import tkinter as tk
-    from tkinter import filedialog, ttk
+    import webbrowser
+    from tkinter import filedialog, font, ttk
 
     root = tk.Tk()
-    root.title("kanofw flasher")
+    root.title("kanofw installer")
     root.resizable(False, False)
     frame = ttk.Frame(root, padding=16)
     frame.grid()
     chosen = tk.StringVar(value=str(newest_image() or ""))
-    status = tk.StringVar(value="Choose an image, then press Flash.")
+    drive = tk.StringVar()
+    card_status = tk.StringVar()
+    status = tk.StringVar()
     events = queue.Queue()
     stop = threading.Event()
     worker = [None]
+    drives = {}
+    bold = font.nametofont("TkDefaultFont").copy()
+    bold.configure(weight="bold")
 
-    ttk.Label(frame, text="Firmware image").grid(row=0, column=0, sticky="w")
-    ttk.Entry(frame, textvariable=chosen, width=58).grid(row=1, column=0, sticky="we")
+    def heading(row, text):
+        ttk.Label(frame, text=text, font=bold).grid(row=row, column=0, columnspan=2, sticky="w")
+
+    def note(row, text, **options):
+        label = ttk.Label(frame, text=text, wraplength=440, justify="left", **options)
+        label.grid(row=row, column=0, columnspan=2, sticky="w", pady=(4, 8))
+        return label
+
+    heading(0, "1. Copy the card files")
+    note(1, "Put the player's SD card in this PC and pick its drive. Settings and the saved "
+            "library already on the card are kept, so this also updates a card.")
+    picker = ttk.Combobox(frame, textvariable=drive, width=55)
+    picker.grid(row=2, column=0, sticky="we")
+    copy_button = ttk.Button(frame, text="Copy")
+    copy_button.grid(row=2, column=1, padx=(8, 0))
+    note(3, "", textvariable=card_status)
+
+    def list_drives():
+        drives.clear()
+        drives.update(removable_drives())
+        picker.configure(values=list(drives))
+
+    def copy():
+        target = drives.get(drive.get(), drive.get()).strip()
+        if not target:
+            card_status.set("Pick the SD card's drive first.")
+            return
+        copy_button.configure(state="disabled")
+        card_status.set("Copying...")
+
+        def work():
+            try:
+                events.put(("card", install_card_files(target)))
+            except (FlashError, OSError) as error:
+                events.put(("card", f"Not copied: {error}"))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    picker.configure(postcommand=list_drives)
+    copy_button.configure(command=copy)
+    list_drives()
+    if len(drives) == 1:
+        drive.set(next(iter(drives)))
+
+    ttk.Separator(frame).grid(row=4, column=0, columnspan=2, sticky="we", pady=8)
+    heading(5, "2. Flash the player")
+    ttk.Entry(frame, textvariable=chosen, width=58).grid(row=6, column=0, sticky="we", pady=(4, 0))
 
     def browse():
         path = filedialog.askopenfilename(filetypes=[("Firmware image", "*.IMG"), ("All", "*")])
         if path:
             chosen.set(path)
 
-    ttk.Button(frame, text="Browse", command=browse).grid(row=1, column=1, padx=(8, 0))
-    steps = ("1. Power the player off and unplug USB.\n"
-             "2. Hold VOL+, VOL- and OK, plug in USB, release after 3-5 s.\n"
-             "3. The screen stays black; flashing starts by itself.")
-    ttk.Label(frame, text=steps, justify="left").grid(row=2, column=0, columnspan=2,
-                                                      sticky="w", pady=12)
+    ttk.Button(frame, text="Browse", command=browse).grid(row=6, column=1, padx=(8, 0),
+                                                          pady=(4, 0))
+    note(7, "Press Flash, then put the player in recovery mode:\n"
+            "1. Power it off and unplug USB.\n"
+            "2. Hold VOL+, VOL- and OK, plug in USB, release after 3-5 s.\n"
+            "3. The screen stays black; flashing starts by itself.")
+    link = note(8, "First time on this PC? Install the Rockchip USB driver (DriverAssistant).",
+                foreground="blue", cursor="hand2")
+    link.bind("<Button-1>", lambda _: webbrowser.open(DRIVER_URL))
     bar = ttk.Progressbar(frame, length=440, maximum=1000)
-    bar.grid(row=3, column=0, columnspan=2, sticky="we")
-    ttk.Label(frame, textvariable=status, wraplength=440).grid(row=4, column=0, columnspan=2,
-                                                               sticky="w", pady=(8, 12))
+    bar.grid(row=9, column=0, columnspan=2, sticky="we")
+    note(10, "", textvariable=status)
     button = ttk.Button(frame, text="Flash")
-    button.grid(row=5, column=1, sticky="e")
+    button.grid(row=11, column=1, sticky="e")
 
     def work(image):
         try:
             wait_and_flash(image, lambda fraction, text: events.put(("progress", fraction, text)),
                            stop)
-            events.put(("finished", "Flashed. Unplug USB, press the reset pinhole, then press "
-                                    "Power."))
+            events.put(("finished", FLASHED))
         except (FlashError, OSError) as error:
             events.put(("finished", f"Not flashed: {error}"))
 
@@ -332,6 +474,9 @@ def run_window(close_after_ms=None):
             if event[0] == "progress":
                 bar["value"] = event[1] * 1000
                 status.set(event[2])
+            elif event[0] == "card":
+                card_status.set(event[1])
+                copy_button.configure(state="normal")
             else:
                 status.set(event[1])
                 button.configure(text="Flash")
@@ -349,14 +494,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--cli", metavar="IMAGE")
+    parser.add_argument("--card", metavar="DRIVE")
     parser.add_argument("--smoke", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if sys.platform != "win32":
         sys.exit("The flasher needs Windows and the Rockchip USB driver.")
+    if args.card:
+        try:
+            print(install_card_files(args.card))
+        except (FlashError, OSError) as error:
+            sys.exit(f"Not copied: {error}")
     try:
         if args.cli:
             run_cli(args.cli)
-        else:
+        elif not args.card:
             run_window(1500 if args.smoke else None)
     except (FlashError, OSError) as error:
         sys.exit(f"Not flashed: {error}. Unplug USB, enter recovery mode again and retry.")
