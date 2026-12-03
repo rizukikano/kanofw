@@ -83,8 +83,8 @@ letter, OK to jump, double press to cancel.
 | OK tap | Play / pause | Play / pause |
 | OK double press | Next song | Next song |
 | VOL+ / VOL- tap | Volume | Volume |
-| VOL+ hold | Previous song | Volume up, repeating |
-| VOL- hold | Next song | Volume down, repeating |
+| VOL+ hold | Previous song | Previous song |
+| VOL- hold | Next song | Next song |
 
 ### Power
 

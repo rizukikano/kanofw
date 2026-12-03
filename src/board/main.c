@@ -215,7 +215,7 @@ static void poll_input(void)
     Keys keys = keys_poll();
     wheel_steps += keys_take_wheel_steps();
     push_gesture(button_gesture_update(&ok_button, keys.ok, now));
-    bool holds = !screen_off && app_volume_holds(&app);
+    bool holds = app_volume_holds(&app);
     push_volume_key(volume_key_update(&volume_up, keys.volume_up, now, holds), 1);
     push_volume_key(volume_key_update(&volume_down, keys.volume_down, now, holds), -1);
     track_power(keys.power, now);
